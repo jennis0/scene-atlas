@@ -191,6 +191,12 @@ test("zoom applies at once, follows the shortcuts and comes back at the next lau
   profile = makeProfile(true);
   const app = await launch(profile);
   const page = await waitForBackendUi(app.browser);
+  // The URL changes before the UI's script runs. Wait for it to mount: its startup
+  // re-applies the saved zoom (main.tsx), which would undo the 150% set below, and the
+  // shortcut listener only exists once App has rendered.
+  await page.waitForFunction(
+    () => (document.getElementById("root")?.childElementCount ?? 0) > 0,
+  );
   // Chromium folds the zoom into devicePixelRatio.
   const dpr = () => page.evaluate(() => window.devicePixelRatio);
   const base = await dpr();
