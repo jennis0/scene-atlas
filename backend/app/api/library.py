@@ -7,15 +7,21 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
-from ...pipeline import export_library, library_move, library_rebuild, metadata_export
+from ...pipeline import (
+    export_library,
+    library_move,
+    library_rebuild,
+    metadata_export,
+    new_search_data,
+)
 from ...pipeline import ingest_queue as q
 from ...pipeline.db import pipeline_db
 from ...pipeline.ingest_worker import get_ingest_worker
 from ...pipeline.linked_scanner import get_linked_scanner
 from ..config import settings
 from ..library_identity import get_library_id, inside_any, inspect_folders
-from ..models import LibrarySource
-from ..models.database import SOURCE_DETACHED, SOURCE_OFFLINE, SOURCE_ONLINE
+from ..models import Image, LibrarySource
+from ..models.database import SOURCE_DETACHED, SOURCE_OFFLINE, SOURCE_ONLINE, listed_images
 from ..models.schemas import (
     FullExportRequest,
     FullExportStarted,
@@ -25,6 +31,7 @@ from ..models.schemas import (
     InspectLinked,
     InspectRequest,
     InspectResult,
+    JobStarted,
     LibraryScanRequest,
     LibraryScanStarted,
     LibraryStatus,
@@ -35,6 +42,7 @@ from ..models.schemas import (
     MetadataExportStatus,
     MoveRequest,
     MoveStatus,
+    PrepareSearchDataRequest,
 )
 from ..services.app_settings import get_settings as get_app_settings
 from ..services.job_runner import PURGE_JOB_NAME, get_job_runner
@@ -100,6 +108,7 @@ def inspect_library(body: InspectRequest, _admission: None = Depends(acquire_hea
         if library
         else None,
         store_has_maps=found.store_has_maps,
+        refusal=found.refusal,
     )
 
 
@@ -405,6 +414,7 @@ def start_move(request: Request, body: MoveRequest):
             PURGE_JOB_NAME,
             library_rebuild.JOB_NAME,
             export_library.JOB_NAME,
+            new_search_data.JOB_NAME,
         )
         for job in busy:
             if runner.has_active_job(job):
@@ -415,6 +425,49 @@ def start_move(request: Request, body: MoveRequest):
             raise HTTPException(status_code=422, detail=str(e)) from None
         job_id = runner.submit(library_move.copy_job, moves, name=library_move.JOB_NAME)
     return {"job_id": job_id}
+
+
+@router.post("/search-data/prepare", status_code=202, response_model=JobStarted)
+@limiter.limit(lambda: settings.rate_limit_expensive)
+def prepare_search_data(
+    request: Request, body: PrepareSearchDataRequest, db: Session = Depends(get_db)
+):
+    """Get a fresh Search data folder ready before the desktop app switches to it: copy the
+    models, and for ``reindex`` stage this library's metadata to rebuild from on the restart
+    (design/library-setup.md §6.1). Once the job is done, Settings applies the folders."""
+    _desktop_only()
+    runner = get_job_runner()
+    with metadata_export.export_lock:
+        busy = (
+            new_search_data.JOB_NAME,
+            library_move.JOB_NAME,
+            PURGE_JOB_NAME,
+            library_rebuild.JOB_NAME,
+            library_rebuild.SET_ASIDE_JOB,
+            export_library.JOB_NAME,
+            metadata_export.JOB_NAME,
+        )
+        for job in busy:
+            if runner.has_active_job(job):
+                raise HTTPException(status_code=409, detail=f"{job} is running; try again after")
+        if body.reindex:
+            _refuse_while_reembedding(runner)
+            reason = library_rebuild.busy()
+            if reason:
+                raise HTTPException(status_code=409, detail=reason)
+            # Its images aren't in an export yet, so the rebuild would set their files aside
+            if db.query(Image.id).filter(~listed_images()).first() is not None:
+                raise HTTPException(
+                    status_code=409, detail="An import is still running; try again after"
+                )
+        try:
+            target = new_search_data.check_target(body.app_data)
+        except new_search_data.PrepareError as e:
+            raise HTTPException(status_code=422, detail=str(e)) from None
+        job_id = runner.submit(
+            new_search_data.prepare, target, body.reindex, name=new_search_data.JOB_NAME
+        )
+    return JobStarted(job_id=job_id)
 
 
 @router.delete("/move")

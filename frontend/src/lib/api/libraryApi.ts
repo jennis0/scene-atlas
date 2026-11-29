@@ -14,10 +14,19 @@ export interface InspectRequest {
   linked?: string
 }
 
+export type InspectRefusal =
+  | 'different_library'
+  | 'app_data_not_here'
+  | 'store_lacks_maps'
+  | 'store_holds_linked'
+  | 'app_data_holds_linked'
+
 export interface InspectResult {
   outcome: InspectOutcome
   /** Set for 'error' (the refusal) and for warnings */
   message: string | null
+  /** The refusal's code, for 'error': which way out Settings offers */
+  refusal?: InspectRefusal | null
   /** Present when `linked` was sent */
   linked: null | {
     /** 'library': the folder or its "Scene Atlas" subfolder holds a store marker */
@@ -168,6 +177,16 @@ export const libraryApi = {
   },
 
   /** Copy the folders while the app runs; the job's result is the new folders */
+  /** Get a fresh Search data folder ready to switch to: copy the models, and with
+   * `reindex` stage this library's metadata to rebuild from (design/library-setup.md §6.1) */
+  prepareSearchData: async (body: {
+    app_data: string
+    reindex: boolean
+  }): Promise<{ job_id: string }> => {
+    const { data } = await api.post<{ job_id: string }>('/library/search-data/prepare', body)
+    return data
+  },
+
   startMove: async (moved: { app_data?: string; store?: string }): Promise<{ job_id: string }> => {
     const { data } = await api.post<{ job_id: string }>('/library/move', moved)
     return data

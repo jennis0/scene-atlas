@@ -380,11 +380,23 @@ From the inventory of every caller of `get_image_store()`:
 
 | Row | Actions |
 |---|---|
-| App data | Change: today's repoint-and-restart, with the move-files-yourself warning until Move library exists |
-| Store | Change: the same |
+| App data | Change (repoint and restart; §6.1 when the folder has no index for this library), Move… |
+| Store | Change, Move… |
 | Linked library | Change (restart, then a scan reconciles by relative path), Unlink |
 
 All three run the same inspect check as the wizard. Restarts use the in-window backend restart (§2.2).
+
+### 6.1 A fresh Search data folder
+
+When only Search data changed and the check refuses it with `app_data_not_here` (the folder has no index for this library), the pending box says "This folder doesn't have this library's search data." and offers, beside Cancel ([ADR-031](decisions.md#adr-031-a-fresh-search-data-folder-from-settings-move-rebuild-or-new-library)):
+
+| Action | What happens |
+|---|---|
+| **Move here** | Move library to the chosen folder (not offered when Imported images is inside Search data) |
+| **Rebuild here** | `POST /library/search-data/prepare` (`reindex: true`): copy `models/`, export the metadata to `<folder>/rebuild/staged.jsonl`. Then restart onto the folder: `build_in_place` builds the library there, keeping the store's library id; vectors and thumbnails are made again after startup. The old folder is untouched |
+| **New library…** | Pick a new Imported images folder. The check then says `new`, and **Create library** runs the same job with `reindex: false` (models only; a stale staged export is removed), then restarts |
+
+Any restart onto a new library from Settings (outcome `new` with Search data changed) runs the models copy first, so the models aren't downloaded again. Code: `backend/pipeline/new_search_data.py`, `frontend/src/components/settings/NoIndexActions.tsx`, `usePrepareSearchData`.
 
 ## 7. Removed and changed code
 

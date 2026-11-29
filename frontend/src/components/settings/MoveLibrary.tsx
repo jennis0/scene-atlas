@@ -30,7 +30,7 @@ export function MoveButton({
   return (
     <button
       type="button"
-      onClick={() => move.start.mutate(kind)}
+      onClick={() => move.start.mutate({ kind })}
       disabled={busy}
       aria-label={`Move ${kind === 'appData' ? 'search data' : 'imported images'} folder`}
       className="shrink-0 rounded border border-border/50 px-2 py-1 text-xs text-muted-foreground hover:text-foreground disabled:opacity-50"

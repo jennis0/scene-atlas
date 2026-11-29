@@ -593,6 +593,7 @@ class InspectLibrary(BaseModel):
 class InspectResult(BaseModel):
     outcome: Literal["new", "open", "error"]
     message: str | None  # the refusal, for "error"
+    refusal: str | None = None  # its code (library_identity.Refusal), for the actions offered
     linked: InspectLinked | None  # present when ``linked`` was sent
     library: InspectLibrary | None  # a library found in any of the sent folders
     store_has_maps: bool  # the ``store`` folder already holds images that aren't a library's
@@ -676,6 +677,17 @@ class MoveRequest(BaseModel):
 
     app_data: str | None = Field(default=None, max_length=4096)
     store: str | None = Field(default=None, max_length=4096)
+
+
+class PrepareSearchDataRequest(BaseModel):
+    """A fresh Search data folder to switch to (desktop app; design/library-setup.md §6.1)."""
+
+    app_data: str = Field(max_length=4096)
+    reindex: bool  # stage this library's metadata, to rebuild the index there on restart
+
+
+class JobStarted(BaseModel):
+    job_id: str
 
 
 class MoveStatus(BaseModel):
