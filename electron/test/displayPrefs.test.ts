@@ -3,6 +3,8 @@ import * as assert from 'node:assert/strict'
 import {
   isDisplayPref,
   sanitizeDisplayPrefs,
+  loadingPageQuery,
+  sameWindowColors,
   sanitizeWindowColors,
   themeSourceFor,
   withDisplayPref,
@@ -89,6 +91,45 @@ describe('sanitizeWindowColors', () => {
     ]) {
       assert.equal(sanitizeWindowColors(raw), null)
     }
+  })
+
+  test("keeps the loading page's valid colours and drops the rest", () => {
+    assert.deepEqual(
+      sanitizeWindowColors({
+        background: '#0e1118',
+        foreground: '#ede8dc',
+        accent: '#DDA43C',
+        mark: 'url(x)',
+        surface: 7,
+        extra: '#ffffff',
+      }),
+      { background: '#0e1118', foreground: '#ede8dc', accent: '#dda43c' },
+    )
+  })
+})
+
+describe('sameWindowColors', () => {
+  const colors = { background: '#0e1118', foreground: '#ede8dc', accent: '#dda43c' }
+  test('compares every colour', () => {
+    assert.equal(sameWindowColors({ ...colors }, colors), true)
+    assert.equal(sameWindowColors(undefined, colors), false)
+    assert.equal(sameWindowColors({ ...colors, accent: '#000000' }, colors), false)
+    assert.equal(sameWindowColors({ background: '#0e1118', foreground: '#ede8dc' }, colors), false)
+  })
+})
+
+describe('loadingPageQuery', () => {
+  const dark = { background: '#161021', foreground: '#ede8dc', accent: '#9b6fd6' }
+  const light = { background: '#eee9e2', foreground: '#2b2622' }
+  test("passes the UI's colours when they match the light or dark in effect", () => {
+    assert.deepEqual(loadingPageQuery(dark, true), dark)
+    assert.deepEqual(loadingPageQuery(light, false), light)
+  })
+
+  test('passes nothing for the other of light/dark, or without saved colours', () => {
+    assert.deepEqual(loadingPageQuery(dark, false), {})
+    assert.deepEqual(loadingPageQuery(light, true), {})
+    assert.deepEqual(loadingPageQuery(undefined, true), {})
   })
 })
 

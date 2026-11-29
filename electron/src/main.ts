@@ -33,6 +33,8 @@ import {
 } from './appConfig'
 import {
   isDisplayPref,
+  loadingPageQuery,
+  sameWindowColors,
   sanitizeWindowColors,
   themeSourceFor,
   THEME_PREF_KEY,
@@ -108,6 +110,12 @@ if (!hasInstanceLock) {
 }
 
 const LOADING_PAGE = path.join(__dirname, '..', 'loading.html')
+
+/** Show the loading page, in the UI's last colours. */
+function loadLoadingPage(win: BrowserWindow): Promise<void> {
+  const query = loadingPageQuery(loadConfig()?.windowColors, nativeTheme.shouldUseDarkColors)
+  return win.loadFile(LOADING_PAGE, { query })
+}
 
 /** True for pages that belong to the app: local pages, plus the dev server or the sidecar. */
 function isAppUrl(url: string): boolean {
@@ -202,10 +210,7 @@ handleTrusted('window:set-colors', (event, raw) => {
   const win = BrowserWindow.fromWebContents(event.sender)
   if (!colors || !win) return
   setTitleBarColors(win, colors.background, colors.foreground)
-  const saved = loadConfig()?.windowColors
-  if (saved?.background !== colors.background || saved?.foreground !== colors.foreground) {
-    updateConfig({ windowColors: colors })
-  }
+  if (!sameWindowColors(loadConfig()?.windowColors, colors)) updateConfig({ windowColors: colors })
 })
 
 handleTrusted('imports:choose-folders', (event) => pickImportPaths(event.sender, 'folders'))
@@ -389,7 +394,7 @@ function createMainWindow(): BrowserWindow {
     win.webContents.openDevTools()
   } else {
     // Shown until the sidecar is up; then the window navigates to the UI it serves.
-    win.loadFile(LOADING_PAGE)
+    void loadLoadingPage(win)
   }
 
   win.on('closed', () => {
@@ -457,7 +462,7 @@ function signalBackendError(message: string, aboutFolders = false, canRebuild = 
   // A crash after startup leaves the UI on a dead origin; go back to the loading page,
   // which receives the error on did-finish-load.
   if (win.webContents.getURL().startsWith('file:')) sendBackendError(win)
-  else void win.loadFile(LOADING_PAGE)
+  else void loadLoadingPage(win)
 }
 
 /** The loading page offers Choose folders… (design/library-setup.md §3.3). */
@@ -708,7 +713,7 @@ function restartBackend(dirs: LibraryDirs, replacedProvisional: string[] = []): 
   restarting = (async () => {
     const win = mainWindow
     backendError = null
-    await win?.loadFile(LOADING_PAGE).catch(() => {})
+    if (win) await loadLoadingPage(win).catch(() => {})
     backendOrigin = null
     // Forced past the grace period: the new backend may need the same folders' locks.
     await stopSidecar(QUIT_GRACE_MS, true)

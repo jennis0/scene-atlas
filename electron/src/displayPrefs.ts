@@ -6,10 +6,12 @@
 /** Keys are the UI's localStorage keys; values are short tokens like "dark" or "lapis". */
 export type DisplayPrefs = Record<string, string>
 
-export interface WindowColors {
-  background: string
-  foreground: string
-}
+/** The loading page's colours beyond background and text (frontend/src/lib/windowColors.ts) */
+const PAGE_COLORS = ['surface', 'border', 'muted', 'accent', 'accentForeground', 'mark'] as const
+
+export type WindowColors = { background: string; foreground: string } & Partial<
+  Record<(typeof PAGE_COLORS)[number], string>
+>
 
 export type ThemeSource = 'system' | 'light' | 'dark'
 
@@ -46,7 +48,40 @@ export function sanitizeWindowColors(raw: unknown): WindowColors | null {
   const { background, foreground } = raw as Record<string, unknown>
   if (typeof background !== 'string' || typeof foreground !== 'string') return null
   if (!HEX_COLOR.test(background) || !HEX_COLOR.test(foreground)) return null
-  return { background: background.toLowerCase(), foreground: foreground.toLowerCase() }
+  const colors: WindowColors = {
+    background: background.toLowerCase(),
+    foreground: foreground.toLowerCase(),
+  }
+  for (const name of PAGE_COLORS) {
+    const value = (raw as Record<string, unknown>)[name]
+    if (typeof value === 'string' && HEX_COLOR.test(value)) colors[name] = value.toLowerCase()
+  }
+  return colors
+}
+
+export function sameWindowColors(a: WindowColors | undefined, b: WindowColors): boolean {
+  if (!a) return false
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof WindowColors>
+  return [...keys].every((key) => a[key] === b[key])
+}
+
+/** Relative luminance below the midpoint: a dark background. */
+function isDarkColor(hex: string): boolean {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.5
+}
+
+/**
+ * The loading page's query: the UI's last colours, so it shows the chosen palette and
+ * contrast (loading.html). None when they're for the other of light/dark, as when the theme
+ * follows a system that has since switched: the page then keeps its own navy colours.
+ */
+export function loadingPageQuery(
+  colors: WindowColors | undefined,
+  dark: boolean,
+): Record<string, string> {
+  if (!colors || isDarkColor(colors.background) !== dark) return {}
+  return { ...colors }
 }
 
 /** Chromium's light/dark for every window, from the UI's theme choice: so the storage

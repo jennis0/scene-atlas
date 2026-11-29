@@ -121,7 +121,7 @@ export function FileCard({
           !disabled ? 'cursor-pointer select-none' : ''
         } ${
           selected
-            ? 'border-primary/50 bg-card shadow-[0_0_0_1px_rgba(212,168,83,0.2),0_4px_12px_rgba(212,168,83,0.08)]'
+            ? 'border-primary/50 bg-card shadow-[0_0_0_1px_hsl(var(--primary)/0.2),0_4px_12px_hsl(var(--primary)/0.08)]'
             : 'border-border/40 bg-card hover:border-border/70'
         }`}
         onClick={handleCardClick}

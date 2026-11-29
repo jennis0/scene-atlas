@@ -22,8 +22,9 @@
         font-display: swap;
         src: url(fonts/figtree-latin-wght.woff2) format('woff2');
       }
-      /* The app's navy palette (frontend/src/index.css); follows the system theme, since
-         the user's own choice lives in the app, which isn't loaded yet. */
+      /* The app's navy palette (frontend/src/index.css), for the light or dark Electron
+         sets from the user's theme. The script below swaps in the colours the UI last
+         reported, so a chosen palette or high contrast shows here too. */
       :root {
         color-scheme: light;
         --bg: hsl(36 28% 91%);
@@ -170,6 +171,29 @@
         }
       }
     </style>
+    <script>
+      // The UI's last colours, passed by main.ts (loadingPageQuery in displayPrefs.ts).
+      // In the head, so the page first paints in them.
+      ;(() => {
+        const VARS = {
+          background: '--bg',
+          foreground: '--fg',
+          surface: '--surface',
+          border: '--border',
+          muted: '--fg-muted',
+          accent: '--primary',
+          accentForeground: '--on-primary',
+          mark: '--mark-page',
+        }
+        const params = new URLSearchParams(location.search)
+        for (const [name, cssVar] of Object.entries(VARS)) {
+          const value = params.get(name)
+          if (value && /^#[0-9a-f]{6}$/i.test(value)) {
+            document.documentElement.style.setProperty(cssVar, value)
+          }
+        }
+      })()
+    </script>
   </head>
   <body>
     <main>

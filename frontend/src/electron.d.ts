@@ -3,6 +3,8 @@
  * preload script.  Only present when the app is running inside Electron.
  */
 
+import type { WindowColors } from './lib/windowColors'
+
 /** A library's folders (design/library-setup.md §1) */
 export type LibraryFolderKind = 'appData' | 'store' | 'linked'
 
@@ -60,8 +62,9 @@ export interface ElectronAPI {
   /** The saved choices, read before the page loaded (a snapshot) */
   readonly displayPrefs: Readonly<Record<string, string>>
   setDisplayPref(key: string, value: string): Promise<void>
-  /** Match the window background and the Windows/Linux title bar to these hex colours */
-  setWindowColors(colors: { background: string; foreground: string }): Promise<void>
+  /** Match the window background, the Windows/Linux title bar and the loading page to
+   * these hex colours */
+  setWindowColors(colors: WindowColors): Promise<void>
 
   /** Subscribe to fatal backend errors (fires immediately if one already arrived). Used by loading.html. */
   onBackendError(

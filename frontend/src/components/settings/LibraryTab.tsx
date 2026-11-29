@@ -151,10 +151,11 @@ function StorageBarShimmer() {
 
 function StorageBar({ storage }: { storage: SystemInfo['storage'] }) {
   const total = storage.total_bytes || 1
+  // Tints of the palette's accent: separate hues would clash with some palettes' accents
   const segments = [
     { key: 'images', label: 'Images', bytes: storage.images_bytes, color: 'bg-primary' },
-    { key: 'vectors', label: 'Vectors', bytes: storage.vectors_bytes, color: 'bg-sky-400' },
-    { key: 'metadata', label: 'Metadata', bytes: storage.metadata_bytes, color: 'bg-emerald-400' },
+    { key: 'vectors', label: 'Vectors', bytes: storage.vectors_bytes, color: 'bg-primary/60' },
+    { key: 'metadata', label: 'Metadata', bytes: storage.metadata_bytes, color: 'bg-primary/30' },
   ]
   const accounted = segments.reduce((s, seg) => s + seg.bytes, 0)
   const other = Math.max(0, storage.total_bytes - accounted)
