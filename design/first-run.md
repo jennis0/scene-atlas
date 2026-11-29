@@ -7,7 +7,7 @@ What a new user sees, in both deployment modes, and why. Decisions recorded 2026
 | | Desktop app | Server |
 |---|---|---|
 | First launch (Electron, no window of its own) | Writes a provisional config on the default folders and starts the backend on them | — |
-| Loading page (`electron/loading.html`) | "Starting up…", or the startup error. Follows the system setting | — |
+| Loading page (`electron/loading.html`) | "Starting up…", or the startup error. In the UI's last colours (palette, contrast), else navy for the current light/dark | — |
 | Setup wizard (React, `components/setup/SetupWizard.tsx`) | Appearance (and how the app updates) → Your library → Stored format → Tag packs → Search model | the same, without updates or Your library |
 | Gallery | Empty-library screen; the model downloads in the background | same |
 
@@ -48,7 +48,7 @@ Display choices (theme, palette, text size, zoom, contrast, compact header) are 
 - The preload reads `displayPrefs` from the config with one synchronous IPC call (`prefs:get-sync`) before the page runs, and exposes it as `electronAPI.displayPrefs`. At startup `syncPrefsWithDesktop()` (in `main.tsx`, before the first paint) copies those values into localStorage, which may be another port's or stale. Values only localStorage has, saved before the config kept them, are copied into the config, so an update resets nobody's choices.
 - Every change is written to both (`electronAPI.setDisplayPref` → `prefs:set`). The main process accepts only `scene-atlas-*` keys with short lower-case values, at most 32 (`electron/src/displayPrefs.ts`).
 - The main process sets `nativeTheme.themeSource` from the saved theme (System, Light or Dark) at startup and on every change. Chromium's `prefers-color-scheme` therefore follows the user's choice in every window, so the loading page, native dialogs and scrollbars match the app. With System, they follow the OS.
-- Whenever the theme, palette or effective contrast changes, `ThemeProvider` reports the body's computed background and text colours (`reportWindowColors`, `window:set-colors`). The main process sets the window background and, on Windows, the title-bar overlay (`setTitleBarOverlay`), and saves them as `windowColors`, so the next launch opens in them. Before the UI has reported any colours, windows use the navy palette for the current light/dark.
+- Whenever the theme, palette or effective contrast changes, `ThemeProvider` reports the body's computed background and text colours (`reportWindowColors`, `window:set-colors`). The main process sets the window background and, on Windows, the title-bar overlay (`setTitleBarOverlay`), and saves them as `windowColors`, so the next launch opens in them. Before the UI has reported any colours, windows use the navy palette for the current light/dark. The report also carries the palette's surface, border, muted text, accent and logo colours (computed from the `index.css` tokens), and main passes them all to the loading page as its query (`loadingPageQuery`), so the page shown while the backend restarts after the setup wizard's library step, or at the next launch, is in the chosen palette and contrast rather than navy. Main passes none when the saved background is for the other of light/dark (a System theme whose OS has since switched); the page then keeps its navy colours.
 
 Other per-device conveniences (tile size, sort, view mode, grid overlay, custom filter colours) still use localStorage directly and don't survive a port change. They can move to `prefsStorage` if that matters.
 

@@ -30,6 +30,38 @@ describe('reportWindowColors', () => {
     expect(setWindowColors).toHaveBeenCalledWith({ background: '#0e1118', foreground: '#ede8dc' })
   })
 
+  it("also sends the palette's colours for the loading page", () => {
+    const setWindowColors = vi.fn().mockResolvedValue(undefined)
+    ;(window as { electronAPI?: unknown }).electronAPI = { setWindowColors }
+    document.body.style.backgroundColor = 'rgb(14, 17, 24)'
+    document.body.style.color = 'rgb(237, 232, 220)'
+    // jsdom doesn't resolve custom properties: stand in for the browser's computed colour
+    const tokens: Record<string, string> = {
+      'hsl(var(--primary))': 'rgb(221, 164, 60)',
+      'hsl(var(--mark-page))': 'rgb(237, 232, 220)',
+    }
+    const real = window.getComputedStyle
+    const spy = vi
+      .spyOn(window, 'getComputedStyle')
+      .mockImplementation((el) =>
+        el === document.body
+          ? real(el)
+          : ({ color: tokens[(el as HTMLElement).style.color] ?? '' } as CSSStyleDeclaration),
+      )
+    try {
+      reportWindowColors()
+    } finally {
+      spy.mockRestore()
+    }
+    expect(setWindowColors).toHaveBeenCalledWith({
+      background: '#0e1118',
+      foreground: '#ede8dc',
+      accent: '#dda43c',
+      mark: '#ede8dc',
+    })
+    expect(document.body.children).toHaveLength(0)
+  })
+
   it('sends nothing without colours to report', () => {
     const setWindowColors = vi.fn().mockResolvedValue(undefined)
     ;(window as { electronAPI?: unknown }).electronAPI = { setWindowColors }

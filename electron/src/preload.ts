@@ -52,7 +52,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   displayPrefs,
   setDisplayPref: (key: string, value: string): Promise<void> =>
     ipcRenderer.invoke('prefs:set', key, value),
-  setWindowColors: (colors: { background: string; foreground: string }): Promise<void> =>
+  setWindowColors: (colors: Record<string, string>): Promise<void> =>
     ipcRenderer.invoke('window:set-colors', colors),
 
   onBackendError: (callback: ErrorListener): (() => void) => {
