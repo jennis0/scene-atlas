@@ -1,4 +1,4 @@
-import { execSync } from "child_process";
+import { execFileSync, execSync } from "child_process";
 import fs from "fs";
 import path from "path";
 
@@ -48,16 +48,27 @@ export function ensureTestImages(): string {
       { stdio: "inherit" },
     );
 
-    // Extract — use tar on Unix, PowerShell on Windows
+    // Extract — unzip on Unix; on Windows the bsdtar that ships in System32, which reads zips.
+    // Not PowerShell's Expand-Archive: launched from pwsh (as on GitHub's runners), Windows
+    // PowerShell loads pwsh's Archive module, which fails on .NET Framework and still exits 0.
+    // Not a bare `tar` either: on PATH that can be Git's GNU tar, which can't read a zip.
     if (process.platform === "win32") {
-      execSync(
-        `powershell -Command "Expand-Archive -Path '${tmpZip}' -DestinationPath '${IMAGE_DIR}' -Force"`,
-        { stdio: "inherit" },
+      const tar = path.join(
+        process.env.SystemRoot ?? "C:\\Windows",
+        "System32",
+        "tar.exe",
       );
+      execFileSync(tar, ["-xf", tmpZip, "-C", IMAGE_DIR], { stdio: "inherit" });
     } else {
-      execSync(`unzip -o "${tmpZip}" -d "${IMAGE_DIR}"`, { stdio: "inherit" });
+      execFileSync("unzip", ["-o", tmpZip, "-d", IMAGE_DIR], {
+        stdio: "inherit",
+      });
     }
 
+    // An extractor that fails quietly would otherwise surface later as "No images found".
+    if (fs.readdirSync(IMAGE_DIR).length === 0) {
+      throw new Error(`Extracting ${tmpZip} left ${IMAGE_DIR} empty`);
+    }
     console.log(`[fixtures] Test images extracted to ${IMAGE_DIR}`);
   } finally {
     // Clean up temp zip
