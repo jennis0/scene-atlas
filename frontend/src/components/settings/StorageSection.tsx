@@ -5,6 +5,7 @@
  */
 
 import { useState } from 'react'
+import { Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { SettingRow } from '@/components/settings/SettingRow'
 import { SettingsSection } from '@/components/settings/SettingsSection'
@@ -15,7 +16,9 @@ import { useStorageDirs } from '@/hooks/useStorageDirs'
 import type { InspectResult } from '@/lib/api/libraryApi'
 import type { RestartPromptProps } from './RestartBadge'
 import { useLibraryMove } from '@/hooks/useLibraryMove'
+import { usePrepareSearchData } from '@/hooks/usePrepareSearchData'
 import { MoveButton, MoveStatus } from './MoveLibrary'
+import { NO_INDEX_MESSAGE, NoIndexActions } from './NoIndexActions'
 import { UnlinkLibrary } from './UnlinkLibrary'
 
 type Pending = Partial<Record<LibraryFolderKind, string>>
@@ -146,17 +149,49 @@ export function StorageSection({ open }: { open: boolean }) {
     }
   }
 
+  // A fresh Search data folder gets the models copied (and for a rebuild, the metadata
+  // staged) before the restart onto it
+  const prepare = usePrepareSearchData(() => void apply())
+  const newAppData = pending.appData
+  const startsNewLibrary = newAppData !== undefined && inspection.result?.outcome === 'new'
+  // Only Search data changed, to a folder without this library's search data
+  const noIndex =
+    newAppData !== undefined &&
+    Object.keys(pending).length === 1 &&
+    inspection.result?.refusal === 'app_data_not_here'
+
   const cancel = () => {
     setPending({})
     setApplyError(null)
+    prepare.clearError()
+  }
+
+  const restartOnto = () => {
+    if (startsNewLibrary) void prepare.start(newAppData, false)
+    else void apply()
   }
 
   // Every changed row's badge restarts onto all the pending folders, once they've been checked
   const restart = {
-    onRestart: () => void apply(),
-    disabled: !inspection.result || !!inspection.refusal,
-    restarting: applying,
+    onRestart: restartOnto,
+    disabled: !inspection.result || !!inspection.refusal || prepare.preparing,
+    restarting: applying || prepare.preparing,
   }
+
+  const noIndexActions = noIndex && (
+    <NoIndexActions
+      canMove={move.available && move.movable.app_data}
+      busy={applying || prepare.preparing || move.start.isPending || move.job.isRunning}
+      onMove={() =>
+        move.start.mutate(
+          { kind: 'appData', to: newAppData },
+          { onSuccess: (started) => started && setPending({}) },
+        )
+      }
+      onRebuild={() => void prepare.start(newAppData, true)}
+      onNewLibrary={() => void browse('store')}
+    />
+  )
 
   return (
     <SettingsSection title="Storage locations">
@@ -197,8 +232,11 @@ export function StorageSection({ open }: { open: boolean }) {
           pending={pending}
           inspection={inspection}
           currentLibraryId={status?.library_id}
-          applying={applying}
-          applyError={applyError}
+          busy={applying || prepare.preparing}
+          progress={prepare.progress ?? (prepare.preparing ? 'Preparing the folder…' : null)}
+          applyError={applyError ?? prepare.error}
+          noIndexActions={noIndexActions}
+          onCreate={startsNewLibrary && pending.store !== undefined ? restartOnto : null}
           onCancel={cancel}
         />
       )}
@@ -212,49 +250,77 @@ function PendingChange({
   pending,
   inspection: { state: inspect, result, refusal: inspectRefusal },
   currentLibraryId,
-  applying,
+  busy,
+  progress,
   applyError,
+  noIndexActions,
+  onCreate,
   onCancel,
 }: {
   pending: Pending
   inspection: ReturnType<typeof useLibraryInspect>
   currentLibraryId: string | undefined
-  applying: boolean
+  /** Applying, or preparing the new Search data folder first */
+  busy: boolean
+  /** The preparation's progress */
+  progress: string | null
   applyError: string | null
+  /** The ways on when the new Search data folder has no index (NoIndexActions) */
+  noIndexActions: React.ReactNode
+  /** Restart onto a new library, when the folders make one */
+  onCreate: (() => void) | null
   onCancel: () => void
 }) {
   const movesFiles = pending.appData !== undefined || pending.store !== undefined
   const refusal =
     applyError ??
-    inspectRefusal ??
+    (noIndexActions ? NO_INDEX_MESSAGE : inspectRefusal) ??
     (inspect.status === 'failed' ? "Couldn't check these folders." : null)
-  const note = checkNote(inspect.status === 'checking', result, currentLibraryId)
+  const note = noIndexActions
+    ? null
+    : checkNote(inspect.status === 'checking', result, currentLibraryId)
 
   return (
     <div className="space-y-2 rounded border border-warning/30 bg-warning/5 p-3">
-      {movesFiles && (
+      {movesFiles && !noIndexActions && (
         <p className="text-xs text-muted-foreground">
           Changing a folder doesn&apos;t move your files: it opens the library in the folder you
           chose. To take the library with you, cancel and use Move… instead.
         </p>
       )}
-      <p role="status" className="text-xs text-muted-foreground">
-        {note}
-      </p>
+      {note && (
+        <p role="status" className="text-xs text-muted-foreground">
+          {note}
+        </p>
+      )}
       {refusal && (
         <p role="alert" className="text-xs text-destructive">
           {refusal}
         </p>
       )}
-      <Button
-        size="sm"
-        variant="ghost"
-        className="h-7 text-xs"
-        onClick={onCancel}
-        disabled={applying}
-      >
-        Cancel
-      </Button>
+      {noIndexActions}
+      {busy && progress && (
+        <p role="status" className="flex items-center gap-2 text-xs text-muted-foreground">
+          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          {progress}
+        </p>
+      )}
+      <div className="flex gap-2">
+        {onCreate && (
+          <Button size="sm" className="h-7 text-xs" onClick={onCreate} disabled={busy}>
+            Create library
+          </Button>
+        )}
+        <Button
+          size="sm"
+          variant="ghost"
+          className="h-7 text-xs"
+          onClick={onCancel}
+          disabled={busy}
+        >
+          Cancel
+        </Button>
+      </div>
     </div>
   )
 }

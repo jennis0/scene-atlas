@@ -22,6 +22,7 @@ from ...pipeline import export_library
 from ...pipeline import library_rebuild as lr
 from ...pipeline.library_move import JOB_NAME as MOVE_JOB
 from ...pipeline.metadata_export import export_lock
+from ...pipeline.new_search_data import JOB_NAME as PREPARE_JOB
 from ..config import settings
 from ..models import ImportItem
 from ..models.schemas import RebuildApplied, RebuildStatus
@@ -49,7 +50,14 @@ def _exclusive(*, cancelling: bool = False):
     swap that waits for a restart, but not one whose files are being set aside."""
     with export_lock:
         runner = get_job_runner()
-        for job in (*_JOBS, PURGE_JOB_NAME, export_library.JOB_NAME, lr.SET_ASIDE_JOB, MOVE_JOB):
+        for job in (
+            *_JOBS,
+            PURGE_JOB_NAME,
+            export_library.JOB_NAME,
+            lr.SET_ASIDE_JOB,
+            MOVE_JOB,
+            PREPARE_JOB,
+        ):
             if runner.has_active_job(job):
                 raise HTTPException(status_code=409, detail=f"{job} is running; try again after")
         reason = lr.busy()

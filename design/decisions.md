@@ -855,3 +855,29 @@ Duplicate detection was also broken under WebP conversion, and imports over ~32k
 - Migration 033 adds `import_groups.ungrouped`. `group_count` and the report's group count leave the ungrouped group out; it is listed last.
 - `GET /imports/sorted-out` also takes `job_id` (an import's skipped images in no group); job summaries carry `ungrouped_sorted_out`.
 - A failed file alone in its folder no longer gets an import group named after it; it is in the ungrouped group (the report's Failed list is unchanged).
+
+## ADR-031: A fresh Search data folder from Settings: Move, Rebuild or New library
+
+**Date:** 2026-11-29
+**Status:** Accepted
+
+**Context:** In Settings, changing Search data to an empty folder while keeping Imported images was refused (`app_data_not_here`: the images folder's marker names a library whose database isn't there), and the only way on was Cancel. Users want a new index in a fresh folder: the folder settings look independent, but the database and the image store are one library. The store is hash-named (`a1/b2/a1b2….jpg`), so names, groups, tags and types exist only in the database: an index can't be rebuilt from the images folder alone. Models also live in Search data (`<data>/models`), so any fresh folder would download them again.
+
+**Decision:** When only Search data changed and the check returns `app_data_not_here`, the pending box offers three actions beside Cancel (user, 2026-11-29):
+
+1. **Move here**: the existing Move (§10 of export-backup-move.md), to the folder already chosen.
+2. **Rebuild here**: a job (`POST /library/search-data/prepare`, `reindex: true`) copies the models and exports this library's metadata to `<folder>/rebuild/staged.jsonl`; Settings then restarts onto the folder, where `build_in_place` builds it at startup, keeping the store's library id. Vectors and thumbnails are made again after startup. The old Search data folder is left as it was.
+3. **New library…**: picks a new Imported images folder; then **Create library** copies the models (`reindex: false`, which also removes a stale staged export) and restarts. A new library never shares the old images folder: a purge or set-aside in one would delete the other's files.
+
+`/library/inspect` returns the refusal's code (`refusal`), so the UI chooses actions by code, not by message. `build_in_place` now keeps the export's `active_model`, as there's no install to keep one from.
+
+**Alternatives considered:**
+
+- **Rebuild the index from the images folder.** Rejected: hash-named files carry no metadata; the result would be thousands of unnamed, ungrouped images.
+- **New library on the old images folder.** Rejected: two libraries owning one store, each able to delete the other's files.
+- **Offer the actions in the first-run wizard.** Not needed: nothing is open to move or rebuild from. Lost Search data with surviving images is already handled by the loading page's **Rebuild from export…** (§8.5).
+
+**Consequences:**
+
+- Rebuild here refuses while an import has images awaiting grouping (they aren't exported, so the startup set-aside would move their files out of the store), and while a purge, move, rebuild, export or re-embed runs. Purge, Move and rebuild refuse while it runs.
+- Rebuild here re-embeds the whole library after the restart (hours on a large one); the copy says so.

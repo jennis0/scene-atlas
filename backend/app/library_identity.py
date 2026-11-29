@@ -407,6 +407,7 @@ class Inspection:
     linked: LinkedSummary | None
     library: FoundLibrary | None
     store_has_maps: bool
+    refusal: Refusal | None = None
 
 
 def _inspect_linked(linked: Path, max_items: int) -> tuple[LinkedSummary, Path | None]:
@@ -529,4 +530,5 @@ def inspect_folders(
         linked_info,
         _found_library(folders, state),
         store_has_maps,
+        decision.refusal,
     )

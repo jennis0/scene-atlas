@@ -593,9 +593,13 @@ def build_in_place() -> str | None:
     own: dict[str, str | None] = {}
     if library_id:
         own[LIBRARY_ID_KEY] = json.dumps(library_id)
-    done = (header.settings or {}).get(SETUP_COMPLETED_KEY)
+    exported = header.settings or {}
+    done = exported.get(SETUP_COMPLETED_KEY)
     if done is not None:  # the library was set up: the wizard isn't shown again
         own[SETUP_COMPLETED_KEY] = json.dumps(done)
+    # There's no install to keep a model from: use the library's, not the default
+    if exported.get("active_model") is not None:
+        own["active_model"] = json.dumps(exported["active_model"])
     _build(own, max_missing=None, total=0, vectors=False, progress_fn=None)
     new = _new_dir()
     rebuild_id = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")

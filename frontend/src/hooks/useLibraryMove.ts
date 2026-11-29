@@ -38,8 +38,9 @@ export function useLibraryMove(open: boolean) {
   }, [isComplete, isFailed])
 
   const start = useMutation({
-    mutationFn: async (kind: Movable) => {
-      const chosen = await window.electronAPI?.chooseFolder(kind)
+    /** *to*: a folder already chosen (Settings' "Move index here"); otherwise one is picked */
+    mutationFn: async ({ kind, to }: { kind: Movable; to?: string }) => {
+      const chosen = to ?? (await window.electronAPI?.chooseFolder(kind))
       if (!chosen) return null
       return libraryApi.startMove(kind === 'appData' ? { app_data: chosen } : { store: chosen })
     },
