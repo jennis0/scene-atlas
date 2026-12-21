@@ -337,6 +337,9 @@ class GroupSearchResponse(BaseModel):
     limit: int
     offset: int
     groups: list["GroupSearchResult"]
+    # With a query: the best score of every matching group, best first (all pages), so the
+    # client can count the groups at or above its relevance threshold without loading them.
+    best_scores: list[float] | None = None
 
 
 class GroupMergeRequest(BaseModel):

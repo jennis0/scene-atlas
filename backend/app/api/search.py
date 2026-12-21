@@ -73,10 +73,11 @@ def search_images(
     semantic: str | None = None,
     db: Session = Depends(get_db),
 ):
-    """Hybrid image search: FTS5 (BM25) and CLIP rankings merged by Reciprocal Rank Fusion.
+    """Hybrid image search: CLIP similarity plus keyword bonuses (design/search.md).
 
     The frontend maps a ``~`` query prefix to ``semantic_only`` and ``=`` to
-    ``text_only``. Without a query, returns the filtered images in sort order.
+    ``text_only``. With a query, a page is ``limit`` groups with all their
+    matching images. Without a query, returns the filtered images in sort order.
     Tags are OR within a category and AND across categories; colours are OR.
     """
     effective_query = query or text or semantic

@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { searchApi } from '@/lib/api'
 import { QUERY_KEYS } from '@/lib/queryKeys'
+import { RELEVANCE_STEP } from '@/lib/constants'
 import { useGroupSearch } from '@/hooks/useGroupSearch'
 import type { Image, ImageGroup, SearchParams, SortBy, SortDir, ViewMode, FacetData } from '@/types'
 import type { ActiveFilter, ImageTypeFilter } from '@/components/import/fileFilter'
@@ -26,6 +27,21 @@ export function loadSortKey(): string {
   const stored = localStorage.getItem('gallery-sort')
   if (stored && SORT_OPTIONS.some((o) => `${o.value}:${o.dir}` === stored)) return stored
   return DEFAULT_SORT_KEY
+}
+
+/**
+ * The saved relevance threshold (0 included: "All"), else one step up: results at or above
+ * the floor, about 300 groups on a large library, so Edit all can open them. Only moving the
+ * slider saves one. v4: scores switched from RRF (0–0.05 range) to normalised similarity
+ * (1 = the best match), so older saved values are dropped.
+ */
+export function loadMinScore(): number {
+  const stored = localStorage.getItem('gallery-relevance-v4')
+  if (stored) return parseFloat(stored)
+  localStorage.removeItem('gallery-relevance-v3')
+  localStorage.removeItem('gallery-relevance-v2')
+  localStorage.removeItem('gallery-relevance')
+  return RELEVANCE_STEP
 }
 
 export function parseFiltersFromUrl(params: URLSearchParams): ActiveFilter[] {
@@ -85,7 +101,9 @@ export function buildSearchParams(
   sortBy: SortBy,
   sortDir: SortDir,
 ): SearchParams {
-  const params: SearchParams = { limit: 500, offset: 0 }
+  // With a query, `limit` counts groups (variant sets): 150 shows about as many images as
+  // the 500 newest images shown without one.
+  const params: SearchParams = { limit: submittedQuery ? 150 : 500, offset: 0 }
 
   if (submittedQuery) {
     if (submittedQuery.startsWith('~')) {
@@ -209,22 +227,14 @@ export function useGallerySearch(): UseGallerySearchReturn {
   const [sortKey, setSortKey] = useState(loadSortKey)
   const [sortBy, sortDir] = parseSortKey(sortKey)
 
-  // Relevance threshold -- slider value, applied client-side against RRF scores.
-  // v3 migration: scores switched from raw semantic (0.1–0.5 range) to RRF
-  // (0–0.05 range). Old stored values would blank the gallery.
-  const [minScore, setMinScoreState] = useState(() => {
-    const stored = localStorage.getItem('gallery-relevance-v3')
-    if (stored) return parseFloat(stored)
-    localStorage.removeItem('gallery-relevance-v2')
-    localStorage.removeItem('gallery-relevance')
-    return 0
-  })
+  // Relevance threshold -- slider value, applied client-side against the search scores.
+  const [minScore, setMinScoreState] = useState(loadMinScore)
   const relevanceSaveRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const setMinScore = useCallback((value: number) => {
     setMinScoreState(value)
     clearTimeout(relevanceSaveRef.current)
     relevanceSaveRef.current = setTimeout(() => {
-      localStorage.setItem('gallery-relevance-v3', String(value))
+      localStorage.setItem('gallery-relevance-v4', String(value))
     }, 300)
   }, [])
 
@@ -261,7 +271,7 @@ export function useGallerySearch(): UseGallerySearchReturn {
     enabled: viewMode === 'individual',
   })
 
-  // Skip score filtering in text-only mode (scores are 0.0, not null)
+  // Skip score filtering in text-only mode (its scores are keyword ranks, not relevance)
   const groupQuery = useGroupSearch(groupSearchParams, isTextOnly ? 0 : minScore, {
     enabled: viewMode === 'grouped',
   })
@@ -289,7 +299,7 @@ export function useGallerySearch(): UseGallerySearchReturn {
   const displayImages = useMemo(() => {
     if (viewMode !== 'individual') return []
     const images = searchResults?.images ?? []
-    if (!searchResults?.scores || isTextOnly) return images
+    if (!searchResults?.scores || isTextOnly || minScore <= 0) return images
     return images.filter((img) => (searchResults.scores![img.id] ?? 0) >= minScore)
   }, [searchResults, minScore, isTextOnly, viewMode])
 

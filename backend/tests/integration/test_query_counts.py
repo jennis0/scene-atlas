@@ -73,7 +73,7 @@ def library(test_client, tmp_db, monkeypatch):
 
 
 def _count(client, query_counter, url, params=None) -> int:
-    client.get(url, params=params)  # warm the process-wide alias cache
+    client.get(url, params=params)  # warm process-wide caches (compiled SQL)
     with query_counter as q:
         resp = client.get(url, params=params)
     assert resp.status_code == 200, resp.text
@@ -285,7 +285,7 @@ def test_tag_rename_cascade_query_count(library, query_counter):
     )
     assert large == small
     resp = client.get("/api/v1/search/", params={"query": "snowbound", "text_only": True})
-    assert resp.json()["total"] == lib.images
+    assert len(resp.json()["images"]) == lib.images
 
 
 def test_group_delete_query_count(library, query_counter):

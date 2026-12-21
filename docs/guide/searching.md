@@ -11,13 +11,13 @@ Scene Atlas matches your words against names, authors, filenames and tags, and a
 | `forest clearing` | Words and visual match together | Most searches |
 | `~underwater temple` | Visual match only | Describing a scene you can picture |
 | `=Czepeku` | Words only | Names, authors and filenames you know |
-| `"dark forest"` | The exact phrase | Multi-word names |
+| `="dark forest"` | Words only, as an exact phrase | Multi-word names |
 
-Words match their variants: "forests" finds "forest". Searches also include each tag's [aliases](/guide/tags#aliases), so "rainy" finds images tagged "rain". Quoted phrases aren't expanded with aliases.
+Words match their variants: "forests" finds "forest". Images whose name or tags contain your whole search rank highest, so typing a map's name finds it without quotes. [How Search Works](/reference/search) has the details.
 
 ## Results
 
-With a search, results are sorted by **Relevance**. The **Relevance** slider in the results bar hides weaker matches; drag it right if a search returns too many loosely related images. It isn't shown for `=` searches.
+With a search, results are sorted by **Relevance**. The **Relevance** slider in the results bar hides weaker matches; drag it right if a search returns too many loosely related images. It starts one step up, hiding the weakest matches; drag it to the left end (**All**) to see everything. It isn't shown for `=` searches.
 
 The address of the page holds the search and filters, so you can bookmark a search or share its link with someone using the same server.
 

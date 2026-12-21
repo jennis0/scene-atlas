@@ -18,8 +18,8 @@ A tool for viewing and searching large collections of tabletop RPG scenes (battl
 
 | Feature | Key files | Notes |
 |---|---|---|
-| Hybrid search (keyword + semantic) | `backend/app/services/search_service.py`, `backend/app/api/search.py`, `frontend/src/hooks/useGallerySearch.ts` | FTS5 + embeddings fused with RRF; `~` (visual only) and `=` (keyword only) prefixes. [search.md](search.md) |
-| FTS phrase matching and aliases | `backend/app/services/fts_service.py` | Quoted phrases use FTS5 adjacency and skip alias expansion |
+| Hybrid search (keyword + semantic) | `backend/app/services/search_service.py`, `backend/app/api/search.py`, `frontend/src/hooks/useGallerySearch.ts` | CLIP similarity normalised per query plus phrase/word bonuses, ranked by group; `~` (visual only) and `=` (keyword only) prefixes. [search.md](search.md) |
+| FTS phrase matching | `backend/app/services/fts_service.py` | Whole-query phrase bonus in hybrid search; quoted phrases use FTS5 adjacency in keyword-only search |
 | Grouped search | `GET /search/groups`, `frontend/src/hooks/useGroupSearch.ts` | Server-side grouping with hero + mosaic, 50 groups per page, infinite scroll |
 | Colour search | `backend/app/services/color_search.py` | CIE76 delta E over dominant colours in SQL; Settings → Colour match (Close 12 / Similar 25 / Broad 40). [search.md](search.md#colour-search) |
 | Import pipeline | `backend/app/api/imports.py`, `backend/pipeline/ingest_*.py`, `frontend/src/lib/import/`, `frontend/src/components/imports/` | Durable per-item queue with a dedicated worker (ADR-018). Auto image type sorts maps / scenes and puts tokens and other art in an asset bucket for review (ADR-020, PR #62). [ingestion.md](ingestion.md) |

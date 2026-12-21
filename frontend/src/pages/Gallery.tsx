@@ -2,9 +2,7 @@ import { useCallback, useEffect, useRef, Suspense, lazy, useMemo } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { Loader2 } from 'lucide-react'
-import { searchApi } from '@/lib/api'
 import { QUERY_KEYS } from '@/lib/queryKeys'
-import type { SeedImage } from '@/types'
 import { ImageGrid } from '@/components/ImageGrid'
 import type { ImageCardActions } from '@/components/ImageCardMenu'
 import { GroupGrid } from '@/components/GroupGrid'
@@ -23,6 +21,7 @@ import { EmptyLibraryWelcome } from '@/components/EmptyLibraryWelcome'
 import { LinkedFolderBanner } from '@/components/LinkedFolderBanner'
 import { GalleryHeader } from '@/components/GalleryHeader'
 import { useGallerySearch } from '@/hooks/useGallerySearch'
+import { fetchGroupImages } from '@/hooks/useGroupSearch'
 import { latestGroupedAt, useImportGalleryRefresh } from '@/hooks/useImportGalleryRefresh'
 import { useGalleryDialogs } from '@/hooks/useGalleryDialogs'
 import { useEmbeddingStatus } from '@/hooks/useEmbeddingStatus'
@@ -162,16 +161,9 @@ export function Gallery() {
     if (search.viewMode === 'grouped' && search.totalGroups <= 500) {
       dialogs.setEditAllLoading(true)
       try {
-        const response = await searchApi.groups({
-          ...search.groupSearchParams,
-          limit: search.totalGroups,
-          offset: 0,
-          include_all_image_ids: true,
-        })
-        const seedImages: SeedImage[] = response.groups.flatMap((g) =>
-          (g.all_image_ids ?? []).map((imgId) => ({ id: imgId, group_id: g.group_id })),
+        dialogs.setEditAllSeedImages(
+          await fetchGroupImages(search.groupSearchParams, search.totalGroups),
         )
-        dialogs.setEditAllSeedImages(seedImages)
         dialogs.setShowMassEdit(true)
       } catch (error) {
         toast.error('Failed to load images for bulk edit')

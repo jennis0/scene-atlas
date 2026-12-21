@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest'
 import {
   parseSortKey,
   loadSortKey,
+  loadMinScore,
   parseFiltersFromUrl,
   buildUrlParams,
   buildSearchParams,
@@ -9,6 +10,7 @@ import {
   SORT_OPTIONS,
 } from './useGallerySearch'
 import type { ActiveFilter } from '@/components/import/fileFilter'
+import { RELEVANCE_STEP } from '@/lib/constants'
 
 beforeEach(() => {
   localStorage.clear()
@@ -41,6 +43,21 @@ describe('loadSortKey', () => {
     // relevance:desc is valid in SORT_OPTIONS, so it should be returned
     localStorage.setItem('gallery-sort', 'relevance:desc')
     expect(loadSortKey()).toBe('relevance:desc')
+  })
+})
+
+describe('loadMinScore', () => {
+  it('starts one step up, at the floor, when nothing is saved', () => {
+    localStorage.setItem('gallery-relevance-v3', '0.02') // an RRF threshold
+    expect(loadMinScore()).toBe(RELEVANCE_STEP)
+    expect(localStorage.getItem('gallery-relevance-v3')).toBeNull()
+  })
+
+  it('keeps a saved threshold, including 0 (All)', () => {
+    localStorage.setItem('gallery-relevance-v4', '0')
+    expect(loadMinScore()).toBe(0)
+    localStorage.setItem('gallery-relevance-v4', '0.4')
+    expect(loadMinScore()).toBe(0.4)
   })
 })
 
@@ -223,6 +240,11 @@ describe('buildSearchParams / toGroupSearchParams', () => {
       query: 'ruins',
       text_only: true,
     })
+  })
+
+  it('asks for 150 groups with a query and the 500 newest images without', () => {
+    expect(buildSearchParams('ruins', [], 'all', 'relevance', 'desc').limit).toBe(150)
+    expect(buildSearchParams('', [], 'all', 'created_at', 'desc').limit).toBe(500)
   })
 
   it('carries every filter into the group search, minus paging', () => {

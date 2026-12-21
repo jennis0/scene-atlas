@@ -2,7 +2,7 @@
 
 ## Overview
 
-Scene Atlas uses **hybrid search** combining three ranked result lists — FTS5 full-text, CLIP semantic, and alias expansion — merged via Reciprocal Rank Fusion (RRF). The frontend sends a single query string; the backend runs all three search paths, fuses their rankings, applies SQL filters, and returns paginated results.
+Scene Atlas uses **hybrid search**: CLIP similarity, normalised per query, ranks the images, and FTS5 keyword matches on an image's name and tags add bounded bonuses (see [Ranking](#ranking)). The frontend sends a single query string; the backend ranks candidates, applies SQL filters, and returns results a page of groups at a time.
 
 ## Search Modes
 
@@ -10,9 +10,9 @@ Users control which search paths run via a prefix on the query string:
 
 | Prefix | Mode | What runs | Use case |
 |--------|------|-----------|----------|
-| _(none)_ | Hybrid | FTS5 + CLIP + alias | Default — best for most queries |
+| _(none)_ | Hybrid | CLIP + keyword bonuses | Default — best for most queries |
 | `~` | Semantic-only | CLIP only | Visual similarity ("a dark cave with water") |
-| `=` | Text-only | FTS5 only | Exact keyword matching, faster |
+| `=` | Text-only | FTS5 only (all words first, then any word) | Exact keyword matching, faster |
 
 `useGallerySearch.ts` strips the prefix before sending `query`, `semantic_only`, and `text_only` params to the API.
 
@@ -38,24 +38,23 @@ Frontend (useGallerySearch.ts)
     │        tags, exclude_tags, colors, etc.)
     │
     ├── rank_candidates()
-    │   ├── [unless semantic_only] fts_search(query)
-    │   │   ├── _sanitize_fts_query()     ← preserves "quoted phrases"
-    │   │   ├── AND pass (primary)
-    │   │   └── OR pass (fallback)
-    │   ├── [if text hits] get_alias_expansions(query)
-    │   │   └── fts_search_terms(aliases)  ← OR semantics, 0.5× weight
-    │   ├── [unless text_only] clip_service.encode_text(query)
+    │   ├── [text_only] fts_search(query)  ← all words, then any word
+    │   ├── clip_service.encode_text(query)
     │   │   └── lancedb_service.search_similar(embedding)
-    │   └── fuse_rankings()  ← Reciprocal Rank Fusion
+    │   │       ← id-only; restricted to the filtered images when
+    │   │         filters leave ≤ 5,000 (prefilter)
+    │   ├── normalise similarity between top and floor
+    │   └── [hybrid] phrase_matches() + word_matches() bonuses
     │
-    ├── Filter candidates in SQL as (id, sort key) rows
-    ├── Sort (by relevance, name, or created_at), paginate ids
+    ├── Filter candidates in SQL as (id, group, sort key) rows
+    ├── Rank groups by their best image, take a page of groups
+    ├── Sort the page (by relevance, name, or created_at)
     └── _load_images(page ids)  ← tags/colours/group in a fixed
                                    number of queries
             │
             ▼
     Frontend receives images[] + scores{}
-    └── Client-side relevance slider filters on RRF score
+    └── Client-side relevance slider filters on the scores
 ```
 
 ## FTS5 Text Search
@@ -94,20 +93,21 @@ BM25 scores are **negative** — more negative = better match.
 3. Strips all remaining non-word/non-space characters from loose text
 4. Single-word phrases degrade to plain terms; unbalanced quotes become loose words
 
-### Multi-Word Strategy
+### Text-Only Queries
 
-For queries with 2+ tokens, `fts_search()` runs two passes:
+`fts_search()` (keyword-only search, and hybrid search's fallback when semantic
+search is unavailable) runs two passes for queries of 2+ tokens:
 1. **AND pass** — all terms/phrases must match (implicit in FTS5 space-separated syntax)
-2. **OR pass** — any term/phrase matches, appended after AND results
+2. **OR pass** — any term/phrase matches, appended after the AND results
 
-AND results appear first in the ranked list, so RRF naturally scores them higher.
-
-### Phrase Matching
+A text-only result scores `1 + 1 / (1 + rank)` in that order: above the
+relevance slider's range, so a hybrid search that falls back to keywords
+never has results hidden by it. Hybrid search's
+keyword bonuses don't use `fts_search`, and have no OR pass.
 
 Quoted phrases use FTS5's native phrase matching:
 - `"forest shrine"` — matches only when "forest" is immediately followed by "shrine"
 - `"forest shrine" cave` — phrase AND + regular term AND
-- Words inside phrases are **excluded from alias expansion**
 
 ### Search Text Construction
 
@@ -115,16 +115,6 @@ Quoted phrases use FTS5's native phrase matching:
 - CamelCase splitting: `"desertCanyon"` → `"desert Canyon"`
 - Separator replacement: underscores, hyphens, dollar signs → spaces
 - Components: image name + filename + author + tag values + subgroup paths
-
-## Alias Expansion
-
-Tag categories define a vocabulary with optional aliases (e.g. "rainy" → "rain"). `get_alias_expansions()` looks up synonyms for loose query words and runs a separate FTS5 pass with OR semantics.
-
-- **Vocabulary source:** `TagCategory.common_values` in the database
-- **Cache:** Module-level dict with 5-minute TTL (avoids per-request DB hit)
-- **FTS5 pass:** Uses `fts_search_terms()` (OR join, bypasses sanitizer's OR-stripping)
-- **RRF weight:** 0.5× (lower than text, prevents alias dilution)
-- **Phrase exclusion:** Words inside `"quoted phrases"` are not alias-expanded
 
 ## CLIP Semantic Search
 
@@ -166,12 +156,12 @@ LanceDB runs **in-process** (disk-backed, memory-mapped, no Docker). Thread-safe
 - **Table:** `embeddings_{SCENE_ATLAS_EMBEDDING_MODEL}` (model-scoped)
 - **Distance metric:** Cosine distance (service converts to similarity by subtracting from 1.0)
 - **Score threshold:** model-dependent (configured per model in the model registry via `get_semantic_threshold()`)
-- **Candidate pool:** Image search: text candidates = limit×10, alias and semantic candidates = limit×3. Group search: max(limit×20, 1000) for all candidate types.
+- **Candidates:** one id-only search of up to 10,000 images, kept up to 1,500 groups (see [Ranking](#ranking)). There is no ANN index: a search is an exact scan (~150 ms at 43k images), and a prefiltered one scans only the filtered rows.
 
 ### Query Flow
 
 1. `clip_service.encode_text(query)` → N-dim normalised vector (depends on active model; see model table above)
-2. `lancedb_service.search_similar(embedding, limit, threshold)` → `[{image_id, score}]`
+2. `lancedb_service.search_similar(embedding, limit, image_ids)` → `[{image_id, score}]`, best first (the model's threshold is applied in `rank_candidates`, after the floor)
 
 ### Vector Population & Maintenance
 
@@ -203,30 +193,85 @@ LanceDB is the **semantic search index, not the source of truth** — SQLite is 
 
 **Backup:**
 
-## Reciprocal Rank Fusion (RRF)
+## Ranking
 
-Merges three independently-ranked result lists into a single score:
+`rank_candidates()` scores each candidate image; constants are at the top of
+`search_service.py`. Everything is counted in **groups**: an image's variant
+group, or the image alone if it has none (ungrouped duplicates are left for the
+user to see and group, not merged by pHash).
 
-```
-score(image) = Σ  weight_i / (K + rank_i)
-               i ∈ {text, alias, semantic}
-```
+1. **Candidates.** One vector search returns up to 10,000 images (ids and
+   similarity only). They are walked best first and kept up to the first image
+   of the 1,500th distinct group.
+2. **Semantic score.** `sem = (cos − floor) / (top − floor)`: 1 for the best
+   match, 0 for the best image of the 300th group (or the last candidate, when
+   there are fewer groups). The floor is shallower than the candidates on
+   purpose; a floor at the 1,500th group made similarity count for too little.
+   When the top equals the floor (one candidate, or all alike), every
+   candidate scores 1.
+3. **Phrase bonus (+0.75).** The 200 best BM25 matches for the whole query
+   (its words, in order) as a phrase in `name` or `search_text`, among the
+   images the filters keep, get the bonus; those outside the candidates are
+   added, scored by their own similarity on the same scale; one without a
+   vector yet (mid-import or during a rebuild) sits at the floor. A common one-word
+   query ("tavern") has hundreds of phrase matches, and only those 200 get it.
+4. **Word bonus (+0.2 × share).** The share of the query's words (stopwords
+   aside) found anywhere in the image's text, author included. Only the best
+   image of each group that has any gets it, so one map's variants can't crowd
+   out other maps.
 
-| Parameter | Value | Notes |
-|-----------|-------|-------|
-| K | 60 | Standard RRF dampening constant |
-| Text weight | 1.1 | Slight boost for keyword matches |
-| Alias weight | 0.5 | Lower to prevent synonym dilution |
-| Semantic weight | 1.0 | Baseline |
+The score is `sem` plus the bonuses. Semantic-only search uses `sem` alone;
+text-only search uses its keyword rank (see [Text-Only Queries](#text-only-queries)).
+If semantic search fails, or leaves no results (no vectors, or none above the
+model's threshold), hybrid search falls back to text-only. The model's similarity threshold (0.15 for the CLIP `small` model,
+0 for the SigLIP models) drops candidates below it after the floor is set, so
+it can't move the floor.
 
-Images only contribute to lists they appear in. The merged score determines final ordering when `sort_by=relevance`.
+**Pages.** A group ranks by its best image, and pages count groups, so
+results always show `limit` distinct groups when there are that many. Image
+search returns the ranked images from the first image of the page's first
+group up to the first image of the next page's (other images of groups already
+shown, ranked in between, included); `limit`, `offset` and `total` count
+groups. `sort_by` orders the page, so sorting a search by name or date sorts
+its best `limit` groups, not every match. Group search returns `limit` groups,
+each with all its matching images, and shows only real groups (an ungrouped
+image has no group to show).
 
-**Client-side scores:** The API returns RRF merged scores (not raw CLIP scores) in the `scores` dict. The frontend relevance slider filters on these RRF scores (typical range 0–0.05).
+The gallery's image view asks for 150 groups with a query (and the 500 newest
+images without one): on a 43k library that is 330–1,070 images in ~0.4 s
+(0.4–1.6 MB of JSON), where the 500 best images took ~0.3 s (0.7 MB)
+before. 500 groups would be 1,650–3,500 images in ~0.8 s (2–5 MB).
+
+**Filters.** When the filters leave at most 5,000 images, the vector search
+runs over just those (a LanceDB prefilter, still exact), so a selective filter
+gets a full set of candidates. Otherwise candidates, top and floor come from
+the whole library, and the filters then narrow the candidates. Either way the
+filters apply before the bonuses: the phrase matches and the best image per
+group for the word bonus are chosen among the images the filters keep.
+
+**Measured** on a 43k-image library with 1,768 GM queries judged by an LLM:
+the previous Reciprocal Rank Fusion of filename BM25 (with an OR fallback and
+alias expansion) and CLIP was 0.188 nDCG@10 below semantic-only search (0.34
+below on queries of 6+ words), because word matches in filenames outranked
+visual matches; filtering a 1,500-image pool after ranking left an author
+with 75 images at recall@10 0.28. IDF-weighted words and alias expansion in
+the word bonus made no measurable difference, so neither is used.
+
+**Client-side scores.** The API returns these scores in `scores` (image
+search) and `best_score` (group search). The relevance slider runs from 0 to 1
+(1 = the query's best visual match); at 0 it shows everything, including
+results below the floor, which score less than 0. It starts at 0.01
+(one `RELEVANCE_STEP` up: the floor) unless the user saved another
+value, so Edit all fits under its 500-group cap by default. Group search also returns
+`best_scores`, every matching group's best score in rank order, so the client
+can count the groups at or above the slider without loading them (Edit all,
+design/frontend.md).
 
 ## SQL Filters
 
-After RRF produces a candidate set, SQL filters narrow it (without a query they
-apply to the whole library):
+With a query, `rank_candidates` applies these to the candidates before the
+keyword bonuses (or inside the vector search, see [Ranking](#ranking)); without
+a query they apply to the whole library:
 
 | Filter | Semantics |
 |--------|-----------|
@@ -331,8 +376,8 @@ Three SQLite triggers keep `image_fts` in sync with the `images` table:
 | File | Responsibility |
 |------|---------------|
 | `backend/app/api/search.py` | Search API endpoints: parameter parsing, error mapping |
-| `backend/app/services/search_service.py` | Filters, ranking, RRF fusion, image/group search, facets |
-| `backend/app/services/fts_service.py` | FTS5 query building, sanitization, alias expansion, index maintenance |
+| `backend/app/services/search_service.py` | Filters, ranking, image/group search, facets |
+| `backend/app/services/fts_service.py` | FTS5 query building, sanitization, phrase/word matches, index maintenance |
 | `backend/app/services/clip_service.py` | CLIP model loading, text/image encoding |
 | `backend/app/services/lancedb_service.py` | LanceDB disk-backed vector DB client |
 | `backend/app/services/image_parser.py` | `build_search_text()`, filename/metadata parsing |

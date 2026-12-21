@@ -84,11 +84,11 @@ On first run (any mode) `App.tsx` shows **SetupWizard** until setup is finished,
 
 Owns the query, filters, sort, view mode and relevance threshold, and builds `SearchParams`.
 
-- **Query prefixes.** Search is hybrid by default. A leading `~` is stripped and sends `semantic_only=true` (visual search); a leading `=` is stripped and sends `text_only=true` (keyword search). The input placeholder documents both, plus `"quotes"` for exact phrases.
+- **Query prefixes.** Search is hybrid by default. A leading `~` is stripped and sends `semantic_only=true` (visual search); a leading `=` is stripped and sends `text_only=true` (keyword search). The input placeholder documents both. Quoted phrases only mean something in keyword search; hybrid search already boosts images whose name contains the whole query.
 - **URL state.** Query, filters and image type are mirrored into the URL (`q`, `tag`, `xtag`, `author`, `xauthor`, `gridded`, `color`, `media_type`, `image_type`) so searches can be bookmarked.
 - **Sort.** `created_at desc` by default. Submitting a query switches to `relevance`; clearing it restores the saved sort. Non-relevance sorts persist in localStorage.
-- **Relevance slider.** Shown when there is a query that is not `=`. Filters on the RRF score returned by the API, client-side. In grouped view, raising the threshold filters loaded groups instantly; lowering it resets the paged query after 400 ms so more groups load.
-- **Individual view** calls `GET /search/` (limit 500). **Grouped view** uses `hooks/useGroupSearch.ts`, which pages `GET /search/groups` 50 groups at a time.
+- **Relevance slider.** Shown when there is a query that is not `=`. Filters client-side on the scores returned by the API (0 to 1, 1 = the best visual match; 0 shows everything). Starts one `RELEVANCE_STEP` up (the floor) until the user moves it; only moving it saves a value (`gallery-relevance-v4`, `loadMinScore`). In grouped view, raising the threshold filters loaded groups instantly; lowering it resets the paged query after 400 ms so more groups load. Each group page also carries `best_scores` (every matching group's best score, best first), so `useGroupSearch` counts the groups at or above the threshold, loaded or not, without a refetch: that count is the results bar's "N groups", Edit all's count and 500-group cap, and the number of best groups Edit all fetches (`fetchGroupImages`, `limit` = count). At 0 every group counts, as every group is shown. Paging stops once every group at or above the threshold is loaded.
+- **Individual view** calls `GET /search/`: with a query, `limit` counts groups and it asks for 150; without one, the 500 newest images. **Grouped view** uses `hooks/useGroupSearch.ts`, which pages `GET /search/groups` 50 groups at a time.
 
 ### Filter parameters
 

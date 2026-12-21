@@ -2,7 +2,13 @@ import { useMemo, useCallback } from 'react'
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
 import { searchApi } from '@/lib/api'
 import { QUERY_KEYS } from '@/lib/queryKeys'
-import type { GroupSearchResult, GroupSearchResponse, ImageGroup, SearchParams } from '@/types'
+import type {
+  GroupSearchResult,
+  GroupSearchResponse,
+  ImageGroup,
+  SearchParams,
+  SeedImage,
+} from '@/types'
 
 const PAGE_SIZE = 50
 
@@ -39,7 +45,8 @@ export const groupKey = (g: ImageGroup) =>
 
 /**
  * Paged group search for infinite scroll. Groups below `minScore` are dropped client-side;
- * groups with a null bestScore (no query, so nothing to score) are always kept.
+ * a `minScore` of 0 keeps every group (scores below the floor are negative), as does a
+ * null bestScore (no query, so nothing to score).
  */
 export function useGroupSearch(
   params: Omit<SearchParams, 'limit' | 'offset'>,
@@ -55,9 +62,10 @@ export function useGroupSearch(
     queryFn: ({ pageParam = 0 }) =>
       searchApi.groups({ ...params, limit: PAGE_SIZE, offset: pageParam as number }),
     initialPageParam: 0,
+    // Stop once every group at or above `minScore` is loaded: the rest would be hidden.
     getNextPageParam: (lastPage) => {
       const fetched = (lastPage.offset ?? 0) + PAGE_SIZE
-      return fetched < lastPage.total_groups ? fetched : undefined
+      return fetched < groupsAtOrAbove(lastPage, minScore) ? fetched : undefined
     },
   })
 
@@ -73,12 +81,13 @@ export function useGroupSearch(
           const key = groupKey(g)
           if (seen.has(key)) return false
           seen.add(key)
-          return g.bestScore === null || g.bestScore >= minScore
+          return minScore <= 0 || g.bestScore === null || g.bestScore >= minScore
         }) ?? []
     )
   }, [query.data?.pages, minScore])
 
-  const totalGroups = query.data?.pages[0]?.total_groups ?? 0
+  const firstPage = query.data?.pages[0]
+  const totalGroups = firstPage ? groupsAtOrAbove(firstPage, minScore) : 0
 
   // Removing (not refetching) drops the loaded pages, so the next fetch restarts at offset 0.
   const reset = useCallback(() => {
@@ -91,4 +100,34 @@ export function useGroupSearch(
     totalGroups,
     reset,
   }
+}
+
+/**
+ * The groups at or above `minScore`, loaded or not: every page carries the best score of every
+ * group, best first, so they are the first this-many groups. At 0 every group counts.
+ */
+function groupsAtOrAbove(page: GroupSearchResponse, minScore: number): number {
+  return minScore > 0 && page.best_scores
+    ? page.best_scores.filter((score) => score >= minScore).length
+    : page.total_groups
+}
+
+/**
+ * Every matching image of the best `count` groups, for Edit all. Groups come best first, so
+ * with `count` from useGroupSearch these are the groups at or above the relevance threshold,
+ * loaded or not.
+ */
+export async function fetchGroupImages(
+  params: Omit<SearchParams, 'limit' | 'offset'>,
+  count: number,
+): Promise<SeedImage[]> {
+  const response = await searchApi.groups({
+    ...params,
+    limit: count,
+    offset: 0,
+    include_all_image_ids: true,
+  })
+  return response.groups.flatMap((g) =>
+    (g.all_image_ids ?? []).map((id) => ({ id, group_id: g.group_id })),
+  )
 }

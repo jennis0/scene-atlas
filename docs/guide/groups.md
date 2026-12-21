@@ -89,9 +89,10 @@ To join two groups, use **Merge into…** on a group card and search for the gro
 
 ## Bulk Editing
 
-**Edit all** in the results bar opens every group in the current results in the group editor, so you can tag, type or regroup a whole search at once. For example, search for "snow", then set every result's Season tag to winter.
+**Edit all** in the results bar opens every group in the current results in the group editor, so you can tag, type or regroup a whole search at once. For example, search for "snow", then set every result's Season tag to winter. If loosely related maps have crept in, drag the **Relevance** slider right first.
 
-- It's available in the Groups view when the results hold at most 500 groups. Narrow the search or filters if there are more.
+- With a search, it opens the groups at or above the Relevance slider, including any you haven't scrolled to yet. The count on the button and in the results bar is that number.
+- It's available in the Groups view when that is at most 500 groups. The slider starts one step up, which keeps about 300 groups on a large library; at **All** a search usually finds more, so raise the slider or narrow the search or filters.
 - With a search, only the images that matched are changed. The rest of each group is shown so you can add them one at a time.
 - Changes to more than 500 images ask for confirmation first.
 - After a bulk change, **Undo** in the notification puts the images back as they were.
