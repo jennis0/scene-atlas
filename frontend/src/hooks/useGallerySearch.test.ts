@@ -225,6 +225,11 @@ describe('buildSearchParams / toGroupSearchParams', () => {
     })
   })
 
+  it('asks for 150 groups with a query and the 500 newest images without', () => {
+    expect(buildSearchParams('ruins', [], 'all', 'relevance', 'desc').limit).toBe(150)
+    expect(buildSearchParams('', [], 'all', 'created_at', 'desc').limit).toBe(500)
+  })
+
   it('carries every filter into the group search, minus paging', () => {
     const filters: ActiveFilter[] = [
       { type: 'tag', value: 'env:forest', label: 'forest', exclude: false },

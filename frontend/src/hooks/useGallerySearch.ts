@@ -85,7 +85,9 @@ export function buildSearchParams(
   sortBy: SortBy,
   sortDir: SortDir,
 ): SearchParams {
-  const params: SearchParams = { limit: 500, offset: 0 }
+  // With a query, `limit` counts groups (variant sets): 150 shows about as many images as
+  // the 500 newest images shown without one.
+  const params: SearchParams = { limit: submittedQuery ? 150 : 500, offset: 0 }
 
   if (submittedQuery) {
     if (submittedQuery.startsWith('~')) {
@@ -262,7 +264,7 @@ export function useGallerySearch(): UseGallerySearchReturn {
     enabled: viewMode === 'individual',
   })
 
-  // Skip score filtering in text-only mode (scores are 0.0, not null)
+  // Skip score filtering in text-only mode (its scores are keyword ranks, not relevance)
   const groupQuery = useGroupSearch(groupSearchParams, isTextOnly ? 0 : minScore, {
     enabled: viewMode === 'grouped',
   })
