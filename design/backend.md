@@ -138,7 +138,7 @@ Shared parameters for `/` and `/groups`:
 - Filters: `tags`, `exclude_tags`, `authors`, `exclude_authors`, `colors`, `image_types`, `media_types`, `gridded`, `gridded_unknown`, `grid_type`. Tags are OR within a category and AND across categories; colours are OR.
 - `sort_by` (`created_at` | `name` | `relevance`, default `created_at`), `sort_dir` (`asc` | `desc`), `limit`, `offset`.
 
-`/groups` also takes `include_all_image_ids` (populate `all_image_ids`, used by Edit All). Without a query, groups are listed in `sort_by` order; with a query, groups are ranked by their best-matching image and `sort_by` is ignored. Each `GroupSearchResult` has `group_id`, `base_name`, `author`, `hero_image`, `mosaic_images`, `total_scenes`, `matching_scenes`, `best_score`, `all_image_ids`. `limit` defaults to 50 (max 500) for groups and 500 (max 2000) for images.
+`/groups` also takes `include_all_image_ids` (populate `all_image_ids`, used by Edit All). Without a query, groups are listed in `sort_by` order; with a query, groups are ranked by their best-matching image and `sort_by` is ignored. Each `GroupSearchResult` has `group_id`, `base_name`, `author`, `hero_image`, `mosaic_images`, `total_scenes`, `matching_scenes`, `best_score`, `all_image_ids`; with a query the response also has `best_scores`, every matching group's best score, best first. `limit` defaults to 50 (max 500) for groups and 500 (max 2000) for images.
 
 ### Groups (`/groups`)
 

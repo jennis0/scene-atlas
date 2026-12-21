@@ -258,7 +258,10 @@ the word bonus made no measurable difference, so neither is used.
 **Client-side scores.** The API returns these scores in `scores` (image
 search) and `best_score` (group search). The relevance slider runs from 0 to 1
 (1 = the query's best visual match); at 0 it shows everything, including
-results below the floor, which score less than 0.
+results below the floor, which score less than 0. Group search also returns
+`best_scores`, every matching group's best score in rank order, so the client
+can count the groups at or above the slider without loading them (Edit all,
+design/frontend.md).
 
 ## SQL Filters
 
