@@ -140,8 +140,8 @@ class Layout:
 
 
 # macOS app icon grid: an 824 px tile with a 100 px margin on a 1024 canvas
-ICON = Layout(size=1024, tile_inset=100, tile_radius=185, mark_width=0.6)
-FAVICON = Layout(size=512, tile_inset=0, tile_radius=96, mark_width=0.82)
+ICON = Layout(size=1024, tile_inset=100, tile_radius=185, mark_width=0.54)
+FAVICON = Layout(size=512, tile_inset=0, tile_radius=96, mark_width=0.7)
 MARK = Layout(size=512, tile_inset=None, tile_radius=0, mark_width=0.92)
 
 
