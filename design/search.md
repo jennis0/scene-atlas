@@ -159,7 +159,7 @@ LanceDB runs **in-process** (disk-backed, memory-mapped, no Docker). Thread-safe
 ### Query Flow
 
 1. `clip_service.encode_text(query)` → N-dim normalised vector (depends on active model; see model table above)
-2. `lancedb_service.search_similar(embedding, limit, threshold, image_ids)` → `[{image_id, score}]`, best first
+2. `lancedb_service.search_similar(embedding, limit, image_ids)` → `[{image_id, score}]`, best first (the model's threshold is applied in `rank_candidates`, after the floor)
 
 ### Vector Population & Maintenance
 
@@ -205,10 +205,13 @@ user to see and group, not merged by pHash).
    match, 0 for the best image of the 300th group (or the last candidate, when
    there are fewer groups). The floor is shallower than the candidates on
    purpose; a floor at the 1,500th group made similarity count for too little.
+   When the top equals the floor (one candidate, or all alike), every
+   candidate scores 1.
 3. **Phrase bonus (+0.75).** The 200 best BM25 matches for the whole query
    (its words, in order) as a phrase in `name` or `search_text`, among the
    images the filters keep, get the bonus; those outside the candidates are
-   added, scored by their own similarity on the same scale. A common one-word
+   added, scored by their own similarity on the same scale; one without a
+   vector yet (mid-import or during a rebuild) sits at the floor. A common one-word
    query ("tavern") has hundreds of phrase matches, and only those 200 get it.
 4. **Word bonus (+0.2 × share).** The share of the query's words (stopwords
    aside) found anywhere in the image's text, author included. Only the best
@@ -217,8 +220,8 @@ user to see and group, not merged by pHash).
 
 The score is `sem` plus the bonuses. Semantic-only search uses `sem` alone;
 text-only search uses its keyword rank (see [Text-Only Queries](#text-only-queries)).
-If semantic search fails or has no vectors, hybrid search falls back to
-text-only. The model's similarity threshold (0.15 for the CLIP `small` model,
+If semantic search fails, or leaves no results (no vectors, or none above the
+model's threshold), hybrid search falls back to text-only. The model's similarity threshold (0.15 for the CLIP `small` model,
 0 for the SigLIP models) drops candidates below it after the floor is set, so
 it can't move the floor.
 
@@ -259,8 +262,9 @@ results below the floor, which score less than 0.
 
 ## SQL Filters
 
-After ranking, SQL filters narrow the candidates (without a query they apply to
-the whole library):
+With a query, `rank_candidates` applies these to the candidates before the
+keyword bonuses (or inside the vector search, see [Ranking](#ranking)); without
+a query they apply to the whole library:
 
 | Filter | Semantics |
 |--------|-----------|

@@ -88,7 +88,7 @@ Owns the query, filters, sort, view mode and relevance threshold, and builds `Se
 - **URL state.** Query, filters and image type are mirrored into the URL (`q`, `tag`, `xtag`, `author`, `xauthor`, `gridded`, `color`, `media_type`, `image_type`) so searches can be bookmarked.
 - **Sort.** `created_at desc` by default. Submitting a query switches to `relevance`; clearing it restores the saved sort. Non-relevance sorts persist in localStorage.
 - **Relevance slider.** Shown when there is a query that is not `=`. Filters client-side on the scores returned by the API (0 to 1, 1 = the best visual match; 0 shows everything). In grouped view, raising the threshold filters loaded groups instantly; lowering it resets the paged query after 400 ms so more groups load.
-- **Individual view** calls `GET /search/` (limit 500). **Grouped view** uses `hooks/useGroupSearch.ts`, which pages `GET /search/groups` 50 groups at a time.
+- **Individual view** calls `GET /search/`: with a query, `limit` counts groups and it asks for 150; without one, the 500 newest images. **Grouped view** uses `hooks/useGroupSearch.ts`, which pages `GET /search/groups` 50 groups at a time.
 
 ### Filter parameters
 

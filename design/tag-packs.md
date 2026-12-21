@@ -62,7 +62,7 @@ Choosing words:
 - Every tag should be something a GM would filter a map library by. Rare proper names (individual peoples, dynasties) earn their place only when map makers actually use them in file names.
 - **Nothing offensive or careless about real cultures.** Don't lump distinct peoples or structures under one tag (`persian` is not an alias of `arabian`, `wigwam` not of `tipi`), and don't use names that are contested or easily misapplied (`first-nations` or tribe names under `native-american`; `indian`, which Wild West packs use for Native American camps, so South Asia is `south-asian`). Don't use stereotype or kitsch as a culture's alias (`tiki`) or stigmatising labels (`favela` as a slum). Keep out: plantation, harem, asylum, slave, voodoo, nazi, ghetto, gypsy, eskimo, oriental, tribal, savage, primitive, colonial, conquistador. Use the spelling the people themselves prefer (`tipi`).
 - Architecture (tipi, pueblo, longhouse) is usually what a map is named for, and is safer and more useful than a people's name.
-- Prefer one canonical value per culture or period with the specific names as aliases (`mesoamerican` ← aztec, mayan, olmec). Filters show canonical values, so the list stays short, and search still finds each alias.
+- Prefer one canonical value per culture or period with the specific names as aliases (`mesoamerican` ← aztec, mayan, olmec). Filters show canonical values, so the list stays short, and each alias still tags the files named with it.
 - Buildings found in any genre (fort, monastery, mill, hospital, slum) go in `common`. Real-world buildings that fantasy maps borrow (pyramid, longhouse, pagoda) go in both `fantasy` and `historical`, and fantasy staples with real counterparts (castle, crypt) are in `historical` too, since users may install one genre pack without the other.
 
 ### Changing the Vocabulary for Existing Libraries
@@ -96,8 +96,7 @@ Importing a pack merges its tags into the database. The process is handled by `i
    - Existing tag values are preserved unchanged.
    - New values are appended.
    - Aliases are unioned -- if a tag already exists and the pack adds new aliases, they are merged into the existing alias list.
-4. **Post-import:** The FTS alias cache is invalidated so the search system immediately picks up new vocabulary.
-5. **Return counts:** `categories_created`, `tags_added`, `tags_existing`.
+4. **Return counts:** `categories_created`, `tags_added`, `tags_existing`.
 
 Import is idempotent -- importing the same pack twice produces zero changes on the second run.
 
