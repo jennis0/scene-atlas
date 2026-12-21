@@ -243,6 +243,7 @@ export interface GroupSearchResponse {
   limit: number
   offset: number
   groups: GroupSearchResult[]
+  best_scores?: number[] | null // with a query: every matching group's best score, best first
 }
 
 export interface GroupMergeResponse {

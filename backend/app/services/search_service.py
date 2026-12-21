@@ -562,7 +562,9 @@ def search_groups(
     """
     scores = rank_candidates(db, query, mode, filters)
     if not scores:
-        return GroupSearchResponse(total_groups=0, limit=limit, offset=offset, groups=[])
+        return GroupSearchResponse(
+            total_groups=0, limit=limit, offset=offset, groups=[], best_scores=[]
+        )
 
     rows = db.execute(
         select(Image.id, Image.group_id).where(
@@ -570,8 +572,11 @@ def search_groups(
         )
     )
     rank: dict[int, int] = {}
+    best_scores: list[float] = []
     matches: dict[int, list[int]] = {}
     for n, row in _group_ranks(rows, scores):
+        if row.group_id not in rank:
+            best_scores.append(scores[row.id])
         if offset < rank.setdefault(row.group_id, n) <= offset + limit:
             matches.setdefault(row.group_id, []).append(row.id)
     groups = {g.id: g for g in db.scalars(select(ImageGroup).where(ImageGroup.id.in_(matches)))}
@@ -607,7 +612,13 @@ def search_groups(
                 all_image_ids=matches[gid] if include_all_image_ids else None,
             )
         )
-    return GroupSearchResponse(total_groups=len(rank), limit=limit, offset=offset, groups=results)
+    return GroupSearchResponse(
+        total_groups=len(rank),
+        limit=limit,
+        offset=offset,
+        groups=results,
+        best_scores=best_scores,
+    )
 
 
 # Facets

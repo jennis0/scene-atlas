@@ -173,7 +173,8 @@ function TileSizeSlider({ width, onChange }: { width: number; onChange: (w: numb
   )
 }
 
-/** Bulk-edit everything in the results. Grouped view caps it at 500 groups. */
+/** Bulk-edit everything in the results. Grouped view caps it at 500 groups (those at or
+ * above the relevance slider, with a scored search). */
 function EditAllButton({
   search,
   displayImageCount,
@@ -191,7 +192,7 @@ function EditAllButton({
         <button
           type="button"
           aria-disabled="true"
-          title={`Too many groups (${count}) — apply filters to narrow below 500`}
+          title={`Too many groups (${count}) — ${search.showRelevanceSlider ? 'raise the relevance slider or ' : ''}apply filters to narrow below 500`}
           className="relative target-24 flex items-center gap-1.5 cursor-not-allowed opacity-50"
         >
           <Pencil className="h-3 w-3" />

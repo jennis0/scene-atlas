@@ -176,6 +176,7 @@
  "groups": {
   "browse_all_ids": {
    "body": {
+    "best_scores": null,
     "groups": [
      {
       "all_image_ids": [
@@ -951,6 +952,7 @@
   },
   "browse_all_ids_scene": {
    "body": {
+    "best_scores": null,
     "groups": [
      {
       "all_image_ids": [
@@ -1413,6 +1415,7 @@
   },
   "browse_authors": {
    "body": {
+    "best_scores": null,
     "groups": [
      {
       "all_image_ids": null,
@@ -1745,6 +1748,7 @@
   },
   "browse_colors": {
    "body": {
+    "best_scores": null,
     "groups": [
      {
       "all_image_ids": null,
@@ -2200,6 +2204,7 @@
   },
   "browse_colors_no_match": {
    "body": {
+    "best_scores": null,
     "groups": [],
     "limit": 50,
     "offset": 0,
@@ -2209,6 +2214,7 @@
   },
   "browse_created_asc": {
    "body": {
+    "best_scores": null,
     "groups": [
      {
       "all_image_ids": null,
@@ -2960,6 +2966,7 @@
   },
   "browse_default": {
    "body": {
+    "best_scores": null,
     "groups": [
      {
       "all_image_ids": null,
@@ -3711,6 +3718,7 @@
   },
   "browse_exclude_authors": {
    "body": {
+    "best_scores": null,
     "groups": [
      {
       "all_image_ids": null,
@@ -4140,6 +4148,7 @@
   },
   "browse_exclude_tags": {
    "body": {
+    "best_scores": null,
     "groups": [
      {
       "all_image_ids": null,
@@ -4738,6 +4747,7 @@
   },
   "browse_grid_unknown": {
    "body": {
+    "best_scores": null,
     "groups": [
      {
       "all_image_ids": null,
@@ -5193,6 +5203,7 @@
   },
   "browse_gridded": {
    "body": {
+    "best_scores": null,
     "groups": [
      {
       "all_image_ids": null,
@@ -5890,6 +5901,7 @@
   },
   "browse_gridless": {
    "body": {
+    "best_scores": null,
     "groups": [
      {
       "all_image_ids": null,
@@ -6542,6 +6554,7 @@
   },
   "browse_hex": {
    "body": {
+    "best_scores": null,
     "groups": [
      {
       "all_image_ids": null,
@@ -7096,6 +7109,7 @@
   },
   "browse_name_asc": {
    "body": {
+    "best_scores": null,
     "groups": [
      {
       "all_image_ids": null,
@@ -7847,6 +7861,7 @@
   },
   "browse_name_desc": {
    "body": {
+    "best_scores": null,
     "groups": [
      {
       "all_image_ids": null,
@@ -8598,6 +8613,7 @@
   },
   "browse_paginated": {
    "body": {
+    "best_scores": null,
     "groups": [
      {
       "all_image_ids": null,
@@ -8761,6 +8777,7 @@
   },
   "browse_tags": {
    "body": {
+    "best_scores": null,
     "groups": [
      {
       "all_image_ids": null,
@@ -9216,6 +9233,7 @@
   },
   "browse_tags_or": {
    "body": {
+    "best_scores": null,
     "groups": [
      {
       "all_image_ids": null,
@@ -9814,6 +9832,7 @@
   },
   "browse_video": {
    "body": {
+    "best_scores": null,
     "groups": [
      {
       "all_image_ids": null,
@@ -9967,6 +9986,9 @@
   },
   "search_colors": {
    "body": {
+    "best_scores": [
+     1.95
+    ],
     "groups": [
      {
       "all_image_ids": null,
@@ -10200,6 +10222,10 @@
   },
   "search_filtered": {
    "body": {
+    "best_scores": [
+     1.772388993,
+     1.0
+    ],
     "groups": [
      {
       "all_image_ids": null,
@@ -10532,6 +10558,12 @@
   },
   "search_hybrid": {
    "body": {
+    "best_scores": [
+     1.762648597,
+     1.0,
+     0.906324299,
+     0.854018069
+    ],
     "groups": [
      {
       "all_image_ids": null,
@@ -11221,6 +11253,12 @@
   },
   "search_hybrid_all_ids": {
    "body": {
+    "best_scores": [
+     1.762648597,
+     1.0,
+     0.906324299,
+     0.854018069
+    ],
     "groups": [
      {
       "all_image_ids": [
@@ -11928,6 +11966,12 @@
   },
   "search_paginated": {
    "body": {
+    "best_scores": [
+     1.856324299,
+     1.0,
+     0.854018069,
+     0.812648597
+    ],
     "groups": [
      {
       "all_image_ids": null,
@@ -12152,6 +12196,13 @@
   },
   "search_semantic": {
    "body": {
+    "best_scores": [
+     1.0,
+     0.820091324,
+     0.730136986,
+     0.449771689,
+     0.129680365
+    ],
     "groups": [
      {
       "all_image_ids": null,
@@ -12904,6 +12955,10 @@
   },
   "search_tags": {
    "body": {
+    "best_scores": [
+     1.95,
+     0.95
+    ],
     "groups": [
      {
       "all_image_ids": null,
@@ -13351,6 +13406,9 @@
   },
   "search_text": {
    "body": {
+    "best_scores": [
+     1.0
+    ],
     "groups": [
      {
       "all_image_ids": null,
@@ -13583,6 +13641,10 @@
   },
   "search_text_all_ids": {
    "body": {
+    "best_scores": [
+     1.0,
+     0.5
+    ],
     "groups": [
      {
       "all_image_ids": [
@@ -14048,6 +14110,13 @@
   },
   "search_whitespace_query": {
    "body": {
+    "best_scores": [
+     1.0,
+     0.718972896,
+     0.666666667,
+     0.625297194,
+     0.0
+    ],
     "groups": [
      {
       "all_image_ids": null,

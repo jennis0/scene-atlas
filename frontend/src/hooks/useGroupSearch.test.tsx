@@ -3,7 +3,7 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import type { GroupSearchResult, Image } from '@/types'
-import { useGroupSearch } from './useGroupSearch'
+import { fetchGroupImages, useGroupSearch } from './useGroupSearch'
 
 const mockGroups = vi.fn()
 
@@ -58,5 +58,48 @@ describe('useGroupSearch', () => {
 
     const above = renderGroupSearch(0.5)
     await waitFor(() => expect(above.result.current.groups.map((g) => g.groupId)).toEqual([1]))
+  })
+
+  it('counts the groups at or above the threshold, including pages not loaded', async () => {
+    // One group loaded; the best scores cover all four ranked groups
+    mockGroups.mockResolvedValue({
+      total_groups: 4,
+      limit: 50,
+      offset: 0,
+      groups: [group(1, 0.9)],
+      best_scores: [0.9, 0.7, 0.4, -0.2],
+    })
+    const counted = async (minScore: number) => {
+      const { result } = renderGroupSearch(minScore)
+      await waitFor(() => expect(result.current.isSuccess).toBe(true))
+      return result.current.totalGroups
+    }
+    expect(await counted(0.5)).toBe(2)
+    expect(await counted(0.7)).toBe(2) // at the threshold counts
+    expect(await counted(0)).toBe(4) // 0 shows everything, negative scores too
+  })
+
+  it('opens every matching image of the best groups for Edit all', async () => {
+    mockGroups.mockResolvedValue({
+      total_groups: 4,
+      limit: 2,
+      offset: 0,
+      groups: [
+        { ...group(1), all_image_ids: [10, 11] },
+        { ...group(2), all_image_ids: [20] },
+      ],
+    })
+    const images = await fetchGroupImages({ query: 'snow' }, 2)
+    expect(mockGroups).toHaveBeenLastCalledWith({
+      query: 'snow',
+      limit: 2,
+      offset: 0,
+      include_all_image_ids: true,
+    })
+    expect(images).toEqual([
+      { id: 10, group_id: 1 },
+      { id: 11, group_id: 1 },
+      { id: 20, group_id: 2 },
+    ])
   })
 })

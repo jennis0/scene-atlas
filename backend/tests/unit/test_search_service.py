@@ -269,6 +269,8 @@ class TestGroupPages:
         assert group.base_name == "B"
         assert group.all_image_ids == [b1, b2]
         assert group.matching_scenes == 2
+        # every group's best score, beyond this page: (0.9 - 0.2) / 0.75 and (0.5 - 0.2) / 0.75
+        assert page.best_scores == pytest.approx([0.7 / 0.75, 0.3 / 0.75])
 
 
 @pytest.mark.parametrize(

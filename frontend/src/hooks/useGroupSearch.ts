@@ -2,7 +2,13 @@ import { useMemo, useCallback } from 'react'
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
 import { searchApi } from '@/lib/api'
 import { QUERY_KEYS } from '@/lib/queryKeys'
-import type { GroupSearchResult, GroupSearchResponse, ImageGroup, SearchParams } from '@/types'
+import type {
+  GroupSearchResult,
+  GroupSearchResponse,
+  ImageGroup,
+  SearchParams,
+  SeedImage,
+} from '@/types'
 
 const PAGE_SIZE = 50
 
@@ -79,7 +85,13 @@ export function useGroupSearch(
     )
   }, [query.data?.pages, minScore])
 
-  const totalGroups = query.data?.pages[0]?.total_groups ?? 0
+  // The groups at or above `minScore`, loaded or not: the best scores of every group come
+  // with each page, best first, so they are the first `totalGroups` groups.
+  const firstPage = query.data?.pages[0]
+  const totalGroups =
+    minScore > 0 && firstPage?.best_scores
+      ? firstPage.best_scores.filter((score) => score >= minScore).length
+      : (firstPage?.total_groups ?? 0)
 
   // Removing (not refetching) drops the loaded pages, so the next fetch restarts at offset 0.
   const reset = useCallback(() => {
@@ -92,4 +104,24 @@ export function useGroupSearch(
     totalGroups,
     reset,
   }
+}
+
+/**
+ * Every matching image of the best `count` groups, for Edit all. Groups come best first, so
+ * with `count` from useGroupSearch these are the groups at or above the relevance threshold,
+ * loaded or not.
+ */
+export async function fetchGroupImages(
+  params: Omit<SearchParams, 'limit' | 'offset'>,
+  count: number,
+): Promise<SeedImage[]> {
+  const response = await searchApi.groups({
+    ...params,
+    limit: count,
+    offset: 0,
+    include_all_image_ids: true,
+  })
+  return response.groups.flatMap((g) =>
+    (g.all_image_ids ?? []).map((id) => ({ id, group_id: g.group_id })),
+  )
 }
