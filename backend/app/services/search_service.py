@@ -311,11 +311,14 @@ def rank_candidates(
     }
     phrase = [image_id for image_id in phrase_ranked if image_id in kept][:PHRASE_IMAGES]
     missing = [image_id for image_id in phrase if image_id not in cos]
-    for image_id, vector in get_lancedb_service().get_embedding_arrays(missing).items():
-        cos[image_id] = float(vector @ embedding)
+    vectors = get_lancedb_service().get_embedding_arrays(missing)
+    for image_id in missing:  # not embedded yet (an import or rebuild): at the floor
+        cos[image_id] = float(vectors[image_id] @ embedding) if image_id in vectors else floor
+    if not cos:
+        return {} if mode is SearchMode.SEMANTIC else _text_scores(db, query, filters)
 
-    spread = max(top - floor, 1e-6)
-    sem = {image_id: (c - floor) / spread for image_id, c in cos.items()}
+    spread = top - floor
+    sem = {image_id: (c - floor) / spread if spread > 0 else 1.0 for image_id, c in cos.items()}
     bonus = _word_bonus(db, words, sem, kept)
     phrase_ids = set(phrase)
     return {
@@ -451,9 +454,7 @@ def search_images(
     ranked = _group_ranks(rows, scores)
     page = [row for n, row in ranked if offset < n <= offset + limit]
     key = _hybrid_sort_key(sort_by)
-    if key is None:
-        page.sort(key=lambda row: (scores[row.id], row.id), reverse=True)
-    else:
+    if key is not None:  # else the page is already best first
         page.sort(key=key, reverse=sort_dir == "desc")
 
     page_ids = [row.id for row in page]

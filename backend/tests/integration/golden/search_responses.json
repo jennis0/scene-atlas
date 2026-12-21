@@ -9972,7 +9972,7 @@
       "all_image_ids": null,
       "author": "AuthorA",
       "base_name": "Forest Variants",
-      "best_score": 0.95,
+      "best_score": 1.95,
       "group_id": 1,
       "hero_image": {
        "author": "AuthorA",
@@ -10251,7 +10251,7 @@
        "thumbnail_key": null,
        "width": null
       },
-      "matching_scenes": 2,
+      "matching_scenes": 3,
       "mosaic_images": [
        {
         "author": "AuthorA",
@@ -10292,6 +10292,50 @@
           "image_id": 3,
           "source": "manual",
           "value": "night"
+         }
+        ],
+        "thumbnail_key": null,
+        "width": null
+       },
+       {
+        "author": "AuthorA",
+        "colors": [
+         {
+          "color_hex": "#ffffff",
+          "color_order": 1,
+          "id": 1,
+          "image_id": 1,
+          "percentage": 40.0
+         }
+        ],
+        "content_hash": null,
+        "file_size": null,
+        "file_state": "ok",
+        "filename": "Forest_Winter.jpg",
+        "grid_confidence": null,
+        "grid_height": null,
+        "grid_source": null,
+        "grid_type": "square",
+        "grid_width": null,
+        "gridded": true,
+        "group_id": 1,
+        "group_image_count": 6,
+        "group_name": "Forest Variants",
+        "height": null,
+        "id": 1,
+        "image_type": "battlemap",
+        "media_type": "image",
+        "name": "Forest Winter",
+        "storage_key": "key1.jpg",
+        "subgroup": null,
+        "tags": [
+         {
+          "category": "season",
+          "confidence": 1.0,
+          "id": 1,
+          "image_id": 1,
+          "source": "manual",
+          "value": "winter"
          }
         ],
         "thumbnail_key": null,
@@ -10372,50 +10416,6 @@
           "image_id": 5,
           "source": "manual",
           "value": "rain"
-         }
-        ],
-        "thumbnail_key": null,
-        "width": null
-       },
-       {
-        "author": "AuthorA",
-        "colors": [
-         {
-          "color_hex": "#88cc44",
-          "color_order": 1,
-          "id": 4,
-          "image_id": 4,
-          "percentage": 40.0
-         }
-        ],
-        "content_hash": null,
-        "file_size": null,
-        "file_state": "ok",
-        "filename": "Forest_Day.jpg",
-        "grid_confidence": null,
-        "grid_height": null,
-        "grid_source": null,
-        "grid_type": null,
-        "grid_width": null,
-        "gridded": false,
-        "group_id": 1,
-        "group_image_count": 6,
-        "group_name": "Forest Variants",
-        "height": null,
-        "id": 4,
-        "image_type": "battlemap",
-        "media_type": "image",
-        "name": "Forest Day",
-        "storage_key": "key4.jpg",
-        "subgroup": null,
-        "tags": [
-         {
-          "category": "lighting",
-          "confidence": 1.0,
-          "id": 4,
-          "image_id": 4,
-          "source": "manual",
-          "value": "day"
          }
         ],
         "thumbnail_key": null,
@@ -10575,7 +10575,7 @@
        "thumbnail_key": null,
        "width": null
       },
-      "matching_scenes": 4,
+      "matching_scenes": 6,
       "mosaic_images": [
        {
         "author": "AuthorA",
@@ -11227,7 +11227,9 @@
        5,
        2,
        6,
-       3
+       3,
+       4,
+       1
       ],
       "author": "AuthorA",
       "base_name": "Forest Variants",
@@ -11269,7 +11271,7 @@
        "thumbnail_key": null,
        "width": null
       },
-      "matching_scenes": 4,
+      "matching_scenes": 6,
       "mosaic_images": [
        {
         "author": "AuthorA",
@@ -20019,6 +20021,50 @@
       "width": null
      },
      {
+      "author": "AuthorB",
+      "colors": [
+       {
+        "color_hex": "#1a1a1a",
+        "color_order": 1,
+        "id": 6,
+        "image_id": 7,
+        "percentage": 40.0
+       }
+      ],
+      "content_hash": null,
+      "file_size": null,
+      "file_state": "ok",
+      "filename": "Dungeon_Dark.jpg",
+      "grid_confidence": null,
+      "grid_height": null,
+      "grid_source": null,
+      "grid_type": "square",
+      "grid_width": null,
+      "gridded": true,
+      "group_id": 2,
+      "group_image_count": 3,
+      "group_name": "Dungeon Depths",
+      "height": null,
+      "id": 7,
+      "image_type": "battlemap",
+      "media_type": "image",
+      "name": "Dungeon Dark",
+      "storage_key": "key7.jpg",
+      "subgroup": null,
+      "tags": [
+       {
+        "category": "lighting",
+        "confidence": 1.0,
+        "id": 7,
+        "image_id": 7,
+        "source": "manual",
+        "value": "dark"
+       }
+      ],
+      "thumbnail_key": null,
+      "width": null
+     },
+     {
       "author": "AuthorA",
       "colors": [
        {
@@ -20315,6 +20361,7 @@
      "3": 0.385639563,
      "5": 0.812648597,
      "6": 0.479315264,
+     "7": 0.75,
      "8": 1.856324299,
      "9": 1.322990965
     },
@@ -24280,6 +24327,94 @@
       "author": "AuthorC",
       "colors": [
        {
+        "color_hex": "#ffeecc",
+        "color_order": 1,
+        "id": 12,
+        "image_id": 13,
+        "percentage": 40.0
+       }
+      ],
+      "content_hash": null,
+      "file_size": null,
+      "file_state": "ok",
+      "filename": "Tavern_Day.jpg",
+      "grid_confidence": null,
+      "grid_height": null,
+      "grid_source": null,
+      "grid_type": null,
+      "grid_width": null,
+      "gridded": null,
+      "group_id": 3,
+      "group_image_count": 7,
+      "group_name": "Tavern",
+      "height": null,
+      "id": 13,
+      "image_type": "scene",
+      "media_type": "image",
+      "name": "Tavern Day",
+      "storage_key": "key13.jpg",
+      "subgroup": null,
+      "tags": [
+       {
+        "category": "lighting",
+        "confidence": 1.0,
+        "id": 13,
+        "image_id": 13,
+        "source": "manual",
+        "value": "day"
+       }
+      ],
+      "thumbnail_key": null,
+      "width": null
+     },
+     {
+      "author": "AuthorC",
+      "colors": [
+       {
+        "color_hex": "#996633",
+        "color_order": 1,
+        "id": 9,
+        "image_id": 10,
+        "percentage": 40.0
+       }
+      ],
+      "content_hash": null,
+      "file_size": null,
+      "file_state": "ok",
+      "filename": "Tavern_Empty.jpg",
+      "grid_confidence": null,
+      "grid_height": null,
+      "grid_source": null,
+      "grid_type": null,
+      "grid_width": null,
+      "gridded": null,
+      "group_id": 3,
+      "group_image_count": 7,
+      "group_name": "Tavern",
+      "height": null,
+      "id": 10,
+      "image_type": "scene",
+      "media_type": "image",
+      "name": "Tavern Empty",
+      "storage_key": "key10.jpg",
+      "subgroup": null,
+      "tags": [
+       {
+        "category": "occupancy",
+        "confidence": 1.0,
+        "id": 10,
+        "image_id": 10,
+        "source": "manual",
+        "value": "empty"
+       }
+      ],
+      "thumbnail_key": null,
+      "width": null
+     },
+     {
+      "author": "AuthorC",
+      "colors": [
+       {
         "color_hex": "#221100",
         "color_order": 1,
         "id": 11,
@@ -24355,15 +24490,62 @@
       ],
       "thumbnail_key": null,
       "width": null
+     },
+     {
+      "author": "AuthorC",
+      "colors": [
+       {
+        "color_hex": "#33aa33",
+        "color_order": 1,
+        "id": 14,
+        "image_id": 16,
+        "percentage": 40.0
+       }
+      ],
+      "content_hash": null,
+      "file_size": null,
+      "file_state": "ok",
+      "filename": "Tavern_Yard.jpg",
+      "grid_confidence": null,
+      "grid_height": null,
+      "grid_source": null,
+      "grid_type": null,
+      "grid_width": null,
+      "gridded": false,
+      "group_id": 3,
+      "group_image_count": 7,
+      "group_name": "Tavern",
+      "height": null,
+      "id": 16,
+      "image_type": "battlemap",
+      "media_type": "image",
+      "name": "Tavern Yard",
+      "storage_key": "key16.jpg",
+      "subgroup": null,
+      "tags": [
+       {
+        "category": "season",
+        "confidence": 1.0,
+        "id": 15,
+        "image_id": 16,
+        "source": "manual",
+        "value": "summer"
+       }
+      ],
+      "thumbnail_key": null,
+      "width": null
      }
     ],
     "limit": 500,
     "offset": 0,
     "scores": {
+     "10": 0.75,
      "11": 0.839954338,
      "12": 1.570091324,
+     "13": 0.75,
      "14": 0.929908676,
      "15": 1.860045662,
+     "16": 0.75,
      "17": 0.269863014,
      "18": 1.0,
      "2": 0.870319635,
@@ -24420,6 +24602,50 @@
         "image_id": 7,
         "source": "manual",
         "value": "dark"
+       }
+      ],
+      "thumbnail_key": null,
+      "width": null
+     },
+     {
+      "author": "AuthorA",
+      "colors": [
+       {
+        "color_hex": "#554433",
+        "color_order": 1,
+        "id": 15,
+        "image_id": 17,
+        "percentage": 40.0
+       }
+      ],
+      "content_hash": null,
+      "file_size": null,
+      "file_state": "ok",
+      "filename": "Cave_Entrance.jpg",
+      "grid_confidence": null,
+      "grid_height": null,
+      "grid_source": null,
+      "grid_type": "square",
+      "grid_width": null,
+      "gridded": true,
+      "group_id": 4,
+      "group_image_count": 2,
+      "group_name": "Cave Network",
+      "height": null,
+      "id": 17,
+      "image_type": "battlemap",
+      "media_type": "image",
+      "name": "Cave Entrance",
+      "storage_key": "key17.jpg",
+      "subgroup": null,
+      "tags": [
+       {
+        "category": "terrain",
+        "confidence": 1.0,
+        "id": 16,
+        "image_id": 17,
+        "source": "manual",
+        "value": "cave"
        }
       ],
       "thumbnail_key": null,
@@ -24821,6 +25047,7 @@
      "12": 0.269863014,
      "15": 0.359817352,
      "16": 0.039726027,
+     "17": 0.75,
      "19": 0.129680365,
      "3": 0.0,
      "4": 0.730136986,
@@ -25199,6 +25426,94 @@
       "width": null
      },
      {
+      "author": "AuthorA",
+      "colors": [
+       {
+        "color_hex": "#88cc44",
+        "color_order": 1,
+        "id": 4,
+        "image_id": 4,
+        "percentage": 40.0
+       }
+      ],
+      "content_hash": null,
+      "file_size": null,
+      "file_state": "ok",
+      "filename": "Forest_Day.jpg",
+      "grid_confidence": null,
+      "grid_height": null,
+      "grid_source": null,
+      "grid_type": null,
+      "grid_width": null,
+      "gridded": false,
+      "group_id": 1,
+      "group_image_count": 6,
+      "group_name": "Forest Variants",
+      "height": null,
+      "id": 4,
+      "image_type": "battlemap",
+      "media_type": "image",
+      "name": "Forest Day",
+      "storage_key": "key4.jpg",
+      "subgroup": null,
+      "tags": [
+       {
+        "category": "lighting",
+        "confidence": 1.0,
+        "id": 4,
+        "image_id": 4,
+        "source": "manual",
+        "value": "day"
+       }
+      ],
+      "thumbnail_key": null,
+      "width": null
+     },
+     {
+      "author": "AuthorA",
+      "colors": [
+       {
+        "color_hex": "#ffffff",
+        "color_order": 1,
+        "id": 1,
+        "image_id": 1,
+        "percentage": 40.0
+       }
+      ],
+      "content_hash": null,
+      "file_size": null,
+      "file_state": "ok",
+      "filename": "Forest_Winter.jpg",
+      "grid_confidence": null,
+      "grid_height": null,
+      "grid_source": null,
+      "grid_type": "square",
+      "grid_width": null,
+      "gridded": true,
+      "group_id": 1,
+      "group_image_count": 6,
+      "group_name": "Forest Variants",
+      "height": null,
+      "id": 1,
+      "image_type": "battlemap",
+      "media_type": "image",
+      "name": "Forest Winter",
+      "storage_key": "key1.jpg",
+      "subgroup": null,
+      "tags": [
+       {
+        "category": "season",
+        "confidence": 1.0,
+        "id": 1,
+        "image_id": 1,
+        "source": "manual",
+        "value": "winter"
+       }
+      ],
+      "thumbnail_key": null,
+      "width": null
+     },
+     {
       "author": "AuthorC",
       "colors": [
        {
@@ -25369,6 +25684,7 @@
     "limit": 500,
     "offset": 0,
     "scores": {
+     "1": 0.75,
      "11": 1.0,
      "12": 0.666666667,
      "14": 0.0,
@@ -25378,6 +25694,7 @@
      "2": 1.468972896,
      "20": 1.137351403,
      "3": 1.135639563,
+     "4": 0.75,
      "5": 1.762648597,
      "6": 1.229315264,
      "8": 0.906324299,

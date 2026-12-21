@@ -60,7 +60,7 @@ def library(db_session, monkeypatch):
             groups[group] = row.id
         image = Image(
             name=name,
-            filename=f"{name}.jpg",
+            filename=columns.pop("filename", f"{name}.jpg"),
             storage_key=f"{name}.jpg",
             search_text=name,
             group_id=groups.get(group) if group else None,
@@ -91,6 +91,10 @@ class TestSemanticScore:
         a1, a2 = library("a1", 0.5, "A"), library("a2", 0.4, "A")
         b = library("b", 0.3, "B")
         assert _rank(db_session) == pytest.approx({a1: 1.0, a2: 0.5, b: 0.0})
+
+    def test_a_single_match_scores_one(self, db_session, library):
+        a = library("a", 0.4)
+        assert _rank(db_session) == pytest.approx({a: 1.0})
 
     def test_floor_is_last_candidate_when_fewer_groups(self, db_session, library):
         a, b = library("a", 0.5), library("b", 0.3)
@@ -127,6 +131,22 @@ class TestKeywordBonuses:
         scores = _rank(db_session, "forest shrine", SearchMode.HYBRID)
         assert scores[top] == pytest.approx(1.0)
         assert scores[apart] == pytest.approx(0.0 + WORD_BONUS)
+
+    def test_phrase_match_without_a_vector_sits_at_the_floor(self, db_session, library):
+        library("Cave", 0.5)
+        library("Tunnel", 0.3)
+        lair = library("Dragon Lair", None)  # imported, not embedded yet
+        scores = _rank(db_session, "dragon lair", SearchMode.HYBRID)
+        assert scores[lair] == pytest.approx(0.0 + PHRASE_BONUS + WORD_BONUS)
+
+    def test_phrase_matches_name_and_tags_not_filename_or_author(self, db_session, library):
+        library("Cave", 0.5)
+        by_file = library("Map", 0.3, filename="forest_shrine.jpg")
+        by_author = library("Plan", 0.3, author="Forest Shrine")
+        scores = _rank(db_session, "forest shrine", SearchMode.HYBRID)
+        # the words still count towards the word bonus
+        assert scores[by_file] == pytest.approx(WORD_BONUS)
+        assert scores[by_author] == pytest.approx(WORD_BONUS)
 
     def test_word_bonus_for_best_image_of_each_group_only(self, db_session, library):
         day, night = library("Forest Day", 0.5, "G"), library("Forest Night", 0.4, "G")
@@ -167,6 +187,16 @@ class TestFiltersBeforeBonuses:
         assert set(scores) == {both, one}
         assert scores[both] > scores[one] > 0
 
+    def test_phrase_cap_counts_only_images_the_filters_keep(self, db_session, library, monkeypatch):
+        monkeypatch.setattr(search_service, "PHRASE_IMAGES", 1)
+        library("Forest Shrine", 0.2, image_type="scene")  # the best BM25 match
+        library("Cave", 0.5, image_type="battlemap")
+        shrine_map = library("Forest Shrine Battle Map", 0.3, image_type="battlemap")
+        scores = _rank(
+            db_session, "forest shrine", SearchMode.HYBRID, SearchFilters(("battlemap",))
+        )
+        assert scores[shrine_map] == pytest.approx(0.0 + PHRASE_BONUS + WORD_BONUS)
+
 
 class TestThreshold:
     def test_floor_is_set_before_the_model_threshold(self, db_session, library, monkeypatch):
@@ -175,6 +205,15 @@ class TestThreshold:
         a, b = library("a", 0.5), library("b", 0.4)
         library("c", 0.2)  # below the threshold: not a result, but still the floor
         assert _rank(db_session) == pytest.approx({a: 1.0, b: 2 / 3})
+
+    def test_hybrid_falls_back_to_keywords_when_nothing_passes(
+        self, db_session, library, monkeypatch
+    ):
+        monkeypatch.setattr(search_service, "get_semantic_threshold", lambda model: 0.9)
+        library("Cave", 0.5)
+        tunnel = library("Tunnel", 0.4)
+        assert set(_rank(db_session, "dark tunnel", SearchMode.HYBRID)) == {tunnel}
+        assert _rank(db_session, "dark tunnel", SearchMode.SEMANTIC) == {}
 
 
 class TestPrefilter:

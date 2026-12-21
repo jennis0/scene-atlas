@@ -162,8 +162,11 @@ class TestQueryWords:
     def test_quotes_and_syntax_dropped(self):
         assert query_words('"forest shrine" (cave)*') == ["forest", "shrine", "cave"]
 
-    def test_operators_dropped(self):
-        assert query_words("forest AND cave") == ["forest", "cave"]
+    def test_operators_are_plain_words(self):
+        assert query_words("forest AND cave") == ["forest", "and", "cave"]
+
+    def test_quoted_phrase_keeps_its_place(self):
+        assert query_words('ruined "forest shrine"') == ["ruined", "forest", "shrine"]
 
     def test_empty_string(self):
         assert query_words("") == []
@@ -304,6 +307,17 @@ class TestPhraseAndWordMatches:
         backfill_search_text(db_session)
 
         assert phrase_matches(db_session, ["forest", "shrine"], 10) == [hit.id]
+
+    def test_operator_words_are_matched_as_words(self, db_session):
+        img = _make_image("Forest and Cave", key="op1.jpg")
+        db_session.add(img)
+        db_session.commit()
+        backfill_search_text(db_session)
+
+        words = query_words("forest AND cave")
+        assert phrase_matches(db_session, words, 10) == [img.id]
+        assert word_matches(db_session, "not") == set()
+        assert word_matches(db_session, "and") == {img.id}
 
     def test_word_matches_any_column(self, db_session):
         by_name = _make_image("Forest", key="w1.jpg")

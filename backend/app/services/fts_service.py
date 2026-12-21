@@ -122,8 +122,9 @@ def fts_search(db: Session, query: str, limit: int = 500) -> list[tuple[int, flo
 
 
 def query_words(query: str) -> list[str]:
-    """The words of a query, lower-cased, in order (quotes and FTS5 syntax dropped)."""
-    return re.findall(r"\w+", _sanitize_fts_query(query).lower())
+    """The words of a query, lower-cased, in order (punctuation dropped). Callers quote
+    each word or phrase before it reaches FTS5, so words like AND and NOT are plain words."""
+    return re.findall(r"\w+", query.lower())
 
 
 def phrase_matches(db: Session, words: list[str], limit: int) -> list[int]:
