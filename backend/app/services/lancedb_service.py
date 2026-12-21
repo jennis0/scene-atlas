@@ -10,7 +10,7 @@ RuntimeError if called after close().
 import logging
 import threading
 import time
-from collections.abc import Iterable, Iterator
+from collections.abc import Collection, Iterable, Iterator
 from datetime import timedelta
 from pathlib import Path
 from typing import cast
@@ -295,46 +295,35 @@ class LanceDBService:
         query_embedding: list[float],
         limit: int = 100,
         score_threshold: float | None = None,
+        image_ids: Collection[int] | None = None,
     ) -> list[dict]:
-        """Search for similar images by embedding.
+        """``{image_id, score}`` of the most similar images, best first.
 
         LanceDB returns cosine *distance* (0 = identical, 2 = opposite).
         We convert to cosine *similarity* (1 - distance) so that higher
         scores mean more similar results (consistent with search expectations).
 
         When score_threshold is set, results below the threshold are discarded
-        after retrieval.  This may return fewer than ``limit`` results — the
-        same semantics as Qdrant's score_threshold parameter.  Callers already
-        compensate by requesting inflated limits (e.g. limit * 3).
+        after retrieval, so this may return fewer than ``limit`` results.
+        ``image_ids`` restricts the search to those images (an exact prefiltered scan).
         """
         table = self._tbl
         try:
             # search() is annotated with the base builder; a vector query returns the vector builder.
             query = table.search(query_embedding).distance_type("cosine")  # pyright: ignore[reportAttributeAccessIssue]
-            results = query.limit(limit).to_list()
-
-            output = []
-            for row in results:
-                score = 1.0 - row["_distance"]
-                if score_threshold is not None and score < score_threshold:
-                    continue
-                output.append(
-                    {
-                        "image_id": row["image_id"],
-                        "score": score,
-                        "metadata": {
-                            "image_id": row["image_id"],
-                            "filename": row["filename"],
-                            "author": row["author"],
-                            "base_name": row["base_name"],
-                        },
-                    }
-                )
-
-            return output
+            if image_ids is not None:
+                ids = ", ".join(str(int(i)) for i in image_ids)
+                query = query.where(f"image_id IN ({ids})", prefilter=True)
+            rows = query.select(["image_id", "_distance"]).limit(limit).to_list()
         except Exception:
             logger.exception("Error searching similar images")
             return []
+        output = []
+        for row in rows:
+            score = 1.0 - row["_distance"]
+            if score_threshold is None or score >= score_threshold:
+                output.append({"image_id": row["image_id"], "score": score})
+        return output
 
     def delete_image_embedding(self, image_id: int) -> bool:
         """Delete an image embedding from LanceDB."""

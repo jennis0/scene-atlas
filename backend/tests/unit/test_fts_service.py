@@ -6,17 +6,16 @@ Covers:
 - backfill_search_text(): populates search_text for images that are missing it
 """
 
-from unittest.mock import patch
-
 from sqlalchemy import text
 
 from backend.app.models.database import Image
 from backend.app.services.fts_service import (
-    _parse_fts_tokens,
     _sanitize_fts_query,
     backfill_search_text,
     fts_search,
-    get_alias_expansions,
+    phrase_matches,
+    query_words,
+    word_matches,
 )
 
 # ---------------------------------------------------------------------------
@@ -125,74 +124,24 @@ class TestSanitizeFtsQuery:
 
 
 # ---------------------------------------------------------------------------
-# TestParseFtsTokens
+# TestQueryWords
 # ---------------------------------------------------------------------------
 
 
-class TestParseFtsTokens:
-    """Pure unit tests for _parse_fts_tokens -- no DB required."""
+class TestQueryWords:
+    """Pure unit tests for query_words -- no DB required."""
 
-    def test_single_word(self):
-        assert _parse_fts_tokens("cave") == ["cave"]
+    def test_lower_cases_words_in_order(self):
+        assert query_words("Forest Cave") == ["forest", "cave"]
 
-    def test_multiple_words(self):
-        assert _parse_fts_tokens("forest cave") == ["forest", "cave"]
+    def test_quotes_and_syntax_dropped(self):
+        assert query_words('"forest shrine" (cave)*') == ["forest", "shrine", "cave"]
 
-    def test_phrase_token(self):
-        assert _parse_fts_tokens('"forest shrine"') == ['"forest shrine"']
-
-    def test_mixed_phrase_and_words(self):
-        assert _parse_fts_tokens('"forest shrine" cave') == ['"forest shrine"', "cave"]
+    def test_operators_dropped(self):
+        assert query_words("forest AND cave") == ["forest", "cave"]
 
     def test_empty_string(self):
-        assert _parse_fts_tokens("") == []
-
-
-# ---------------------------------------------------------------------------
-# TestAliasExpansionWithPhrases
-# ---------------------------------------------------------------------------
-
-
-class TestAliasExpansionWithPhrases:
-    """Verify that words inside quoted phrases are excluded from alias expansion."""
-
-    def test_phrase_words_not_expanded(self, db_session):
-        """Words inside a quoted phrase should not be alias-expanded."""
-        # Mock the alias vocab so "forest" has alias "woodland"
-        mock_vocab = {"woodland": "forest", "forest": "forest"}
-        mock_reverse = {"forest": {"woodland"}}
-        with patch(
-            "backend.app.services.fts_service.get_alias_vocab",
-            return_value=(mock_vocab, mock_reverse),
-        ):
-            # "forest" inside a phrase — should NOT expand to "woodland"
-            result = get_alias_expansions('"forest shrine"', db_session)
-            assert "woodland" not in result
-
-    def test_loose_words_still_expanded(self, db_session):
-        """Loose words outside phrases should still be alias-expanded."""
-        mock_vocab = {"woodland": "forest", "forest": "forest"}
-        mock_reverse = {"forest": {"woodland"}}
-        with patch(
-            "backend.app.services.fts_service.get_alias_vocab",
-            return_value=(mock_vocab, mock_reverse),
-        ):
-            # "forest" as a loose word — should expand to "woodland"
-            result = get_alias_expansions("forest", db_session)
-            assert "woodland" in result
-
-    def test_mixed_phrase_and_loose_expands_only_loose(self, db_session):
-        """Only loose words are expanded; phrase-internal words are skipped."""
-        mock_vocab = {"rainy": "rain", "rain": "rain", "woodland": "forest", "forest": "forest"}
-        mock_reverse = {"rain": {"rainy"}, "forest": {"woodland"}}
-        with patch(
-            "backend.app.services.fts_service.get_alias_vocab",
-            return_value=(mock_vocab, mock_reverse),
-        ):
-            # "forest" is in a phrase (skip), "rain" is loose (expand)
-            result = get_alias_expansions('"forest shrine" rain', db_session)
-            assert "rainy" in result
-            assert "woodland" not in result
+        assert query_words("") == []
 
 
 # ---------------------------------------------------------------------------
@@ -288,6 +237,27 @@ class TestFtsSearch:
         results = fts_search(db_session, '"Forest Shrine"')
         image_ids = [row[0] for row in results]
         assert img.id not in image_ids
+
+
+class TestPhraseAndWordMatches:
+    def test_phrase_matches_adjacent_words_only(self, db_session):
+        hit = _make_image("Old Forest Shrine", key="p1.jpg")
+        apart = _make_image("Forest Glade Shrine", key="p2.jpg")
+        db_session.add_all([hit, apart])
+        db_session.commit()
+        backfill_search_text(db_session)
+
+        assert phrase_matches(db_session, ["forest", "shrine"], 10) == [hit.id]
+
+    def test_word_matches_any_column(self, db_session):
+        by_name = _make_image("Forest", key="w1.jpg")
+        by_author = _make_image("Map", author="Forest Studio", key="w2.jpg")
+        other = _make_image("Cave", key="w3.jpg")
+        db_session.add_all([by_name, by_author, other])
+        db_session.commit()
+        backfill_search_text(db_session)
+
+        assert word_matches(db_session, "forest") == {by_name.id, by_author.id}
 
 
 # ---------------------------------------------------------------------------

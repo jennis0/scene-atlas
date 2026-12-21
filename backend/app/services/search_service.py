@@ -1,9 +1,9 @@
 """Hybrid image and group search (design/search.md).
 
-A query is ranked three ways (FTS5 BM25, alias-expanded FTS5, CLIP similarity),
-the rankings are merged with Reciprocal Rank Fusion, and the merged candidates
-are narrowed by the SQL filters. Without a query, filtered results are listed
-in the requested order.
+A query is ranked by CLIP similarity, normalised per query, plus bonuses for
+the query's words in an image's name and tags; the candidates are narrowed by
+the SQL filters and returned a page of groups at a time. Without a query,
+filtered results are listed in the requested order.
 
 Candidates are filtered and sorted as lightweight ``(id, sort key)`` rows; full
 Image objects (with tags, colours and group) are loaded only for the page being
@@ -15,11 +15,12 @@ from __future__ import annotations
 import enum
 import json
 import logging
-from collections.abc import Collection, Iterable
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from typing import cast
 
+import numpy as np
 from sqlalchemy import Select, func, select
 from sqlalchemy.orm import Session, joinedload, selectinload
 from sqlalchemy.sql.elements import ColumnElement
@@ -38,16 +39,24 @@ from . import get_clip_service, get_lancedb_service
 from .app_settings import get_settings as get_app_settings
 from .clip_service import get_effective_model_name
 from .color_search import color_match_ids
-from .fts_service import fts_search, fts_search_terms, get_alias_expansions
+from .fts_service import fts_search, phrase_matches, query_words, word_matches
 from .model_registry import get_semantic_threshold
 
 logger = logging.getLogger(__name__)
 
-RRF_K = 60  # standard Reciprocal Rank Fusion dampening constant
-RRF_SEMANTIC_WEIGHT = 1.0
-RRF_TEXT_WEIGHT = 1.1
-RRF_ALIAS_WEIGHT = 0.5  # synonyms must not outrank the words the user typed
-GROUP_CANDIDATE_MIN = 1000
+# Candidates: one vector search of this many images, kept up to the first image of the
+# CANDIDATE_GROUPS-th group. Filters that leave at most PREFILTER_MAX_IMAGES images are applied
+# in the vector search itself, so a selective filter still gets a full set of candidates.
+CANDIDATE_IMAGES = 10_000
+CANDIDATE_GROUPS = 1_500
+PREFILTER_MAX_IMAGES = 5_000
+FLOOR_GROUPS = 300  # semantic score 0 = the similarity of the best image of the 300th group
+PHRASE_GROUPS = 200  # phrase matches, best BM25 first, also outside the candidates
+PHRASE_BONUS = 0.75  # the whole query is a phrase in the image's name or tags
+WORD_BONUS = 0.2  # x the share of the query's words in the image's text
+STOPWORDS = frozenset(
+    "a an the of in on at with and or to for from by into over under near is are its it".split()  # noqa: SIM905
+)
 MOSAIC_SIZE = 4
 
 
@@ -85,15 +94,6 @@ class SearchFilters:
     tags: tuple[str, ...] = ()
     exclude_tags: tuple[str, ...] = ()
     colors: tuple[str, ...] = ()
-
-
-@dataclass(frozen=True)
-class CandidatePools:
-    """How many results each ranking contributes before filtering."""
-
-    text: int
-    alias: int
-    semantic: int
 
 
 def id_set(ids: Iterable[int]) -> Select:
@@ -188,68 +188,137 @@ def group_conditions(db: Session, filters: SearchFilters) -> list[ColumnElement[
 
 # Ranking
 
-
-def _semantic_scores(query: str, limit: int, *, required: bool) -> dict[int, float]:
-    """CLIP similarity scores. A failure is non-fatal unless semantic search is all we have."""
-    try:
-        embedding = get_clip_service().encode_text(query)
-        results = get_lancedb_service().search_similar(
-            embedding,
-            limit=limit,
-            score_threshold=get_semantic_threshold(get_effective_model_name()),
-        )
-    except Exception as exc:
-        logger.exception("Semantic search error")
-        if required:
-            raise SemanticSearchUnavailable from exc
-        return {}
-    return {r["image_id"]: r["score"] for r in results}
+GroupKey = tuple[str, int]
 
 
-def fuse_rankings(
-    text_scores: dict[int, float],
-    alias_scores: dict[int, float],
-    semantic_scores: dict[int, float],
+def _group_key(image_id: int, group_id: int | None) -> GroupKey:
+    """An image's group; an image without one is a group of its own."""
+    return ("group", group_id) if group_id is not None else ("image", image_id)
+
+
+def _listed_groups(db: Session, ids: Collection[int]) -> dict[int, GroupKey]:
+    """The group of each listed image among ``ids``."""
+    rows = db.execute(
+        select(Image.id, Image.group_id).where(listed_images(), Image.id.in_(id_set(ids)))
+    )
+    return {image_id: _group_key(image_id, group_id) for image_id, group_id in rows}
+
+
+def _first_groups(ranked: Iterable[int], groups: Mapping[int, GroupKey], k: int) -> list[int]:
+    """The images of ``ranked`` (best first) up to the first image of its k-th group.
+    Images without an entry in ``groups`` are skipped."""
+    out: list[int] = []
+    seen: set[GroupKey] = set()
+    for image_id in ranked:
+        group = groups.get(image_id)
+        if group is None:
+            continue
+        out.append(image_id)
+        if group not in seen:
+            seen.add(group)
+            if len(seen) == k:
+                break
+    return out
+
+
+def _prefilter_ids(db: Session, filters: SearchFilters) -> list[int] | None:
+    """The images the filters leave, if there are few enough to search only them."""
+    if filters == SearchFilters():
+        return None
+    ids = db.scalars(
+        select(Image.id).where(*image_conditions(db, filters)).limit(PREFILTER_MAX_IMAGES + 1)
+    ).all()
+    return list(ids) if len(ids) <= PREFILTER_MAX_IMAGES else None
+
+
+def _text_scores(db: Session, query: str) -> dict[int, float]:
+    """Keyword relevance (BM25, higher is better): text-only search, and hybrid search
+    when semantic search is unavailable."""
+    return {image_id: -bm25 for image_id, bm25 in fts_search(db, query, limit=CANDIDATE_IMAGES)}
+
+
+def _word_bonus(
+    db: Session, words: list[str], sem: Mapping[int, float], groups: Mapping[int, GroupKey]
 ) -> dict[int, float]:
-    """Reciprocal Rank Fusion: each list adds ``weight / (RRF_K + rank)``, rank 0 = best.
-
-    BM25 scores are negative (lower is better); similarity is higher-is-better.
-    """
-    merged: dict[int, float] = {}
-    for scores, weight, higher_is_better in (
-        (semantic_scores, RRF_SEMANTIC_WEIGHT, True),
-        (text_scores, RRF_TEXT_WEIGHT, False),
-        (alias_scores, RRF_ALIAS_WEIGHT, False),
-    ):
-        ranked = sorted(scores, key=scores.__getitem__, reverse=higher_is_better)
-        for rank, image_id in enumerate(ranked):
-            merged[image_id] = merged.get(image_id, 0.0) + weight / (RRF_K + rank)
-    return merged
+    """WORD_BONUS x the share of the query's words (stopwords aside) in an image's text, for
+    the best image of each group that has any, so one map's variants can't crowd out others."""
+    content = list(dict.fromkeys(w for w in words if w not in STOPWORDS))
+    share: dict[int, float] = {}
+    for word in content:
+        for image_id in word_matches(db, word) & sem.keys():
+            share[image_id] = share.get(image_id, 0.0) + 1 / len(content)
+    bonus: dict[int, float] = {}
+    seen: set[GroupKey] = set()
+    for image_id in sorted(share, key=lambda i: (sem[i], i), reverse=True):
+        if groups[image_id] not in seen:
+            seen.add(groups[image_id])
+            bonus[image_id] = WORD_BONUS * share[image_id]
+    return bonus
 
 
 def rank_candidates(
-    db: Session, query: str, mode: SearchMode, pools: CandidatePools
+    db: Session, query: str, mode: SearchMode, filters: SearchFilters
 ) -> dict[int, float]:
-    """Fused relevance score per candidate image id (unfiltered).
+    """Relevance per candidate image id; callers apply the filters.
+
+    The semantic score is ``(cos - floor) / (top - floor)``: 1 for the best match, 0 at the
+    floor (FLOOR_GROUPS). Hybrid search adds PHRASE_BONUS to images whose name or tags
+    contain the whole query as a phrase, and a word bonus (``_word_bonus``).
 
     Raises SemanticSearchUnavailable when semantic-only search fails.
     """
-    text_scores: dict[int, float] = {}
-    alias_scores: dict[int, float] = {}
-    if mode is not SearchMode.SEMANTIC:
-        text_scores = dict(fts_search(db, query, limit=pools.text))
-    if text_scores:
-        # A separate pass, so synonym matches don't dilute the BM25 scores of the
-        # words the user typed. fts_search would strip the OR operators it needs.
-        alias_terms = get_alias_expansions(query, db)
-        if alias_terms:
-            alias_scores = dict(fts_search_terms(db, alias_terms, limit=pools.alias))
-    semantic_scores: dict[int, float] = {}
-    if mode is not SearchMode.TEXT:
-        semantic_scores = _semantic_scores(
-            query, pools.semantic, required=mode is SearchMode.SEMANTIC
+    if mode is SearchMode.TEXT:
+        return _text_scores(db, query)
+    prefilter = _prefilter_ids(db, filters)
+    if prefilter == []:
+        return {}
+    try:
+        embedding = np.asarray(get_clip_service().encode_text(query), dtype=np.float32)
+        hits = get_lancedb_service().search_similar(
+            embedding.tolist(),
+            limit=CANDIDATE_IMAGES,
+            score_threshold=get_semantic_threshold(get_effective_model_name()),
+            image_ids=prefilter,
         )
-    return fuse_rankings(text_scores, alias_scores, semantic_scores)
+    except Exception as exc:
+        logger.exception("Semantic search error")
+        if mode is SearchMode.SEMANTIC:
+            raise SemanticSearchUnavailable from exc
+        return _text_scores(db, query)
+
+    words = query_words(query) if mode is SearchMode.HYBRID else []
+    phrase_ranked = phrase_matches(db, words, CANDIDATE_IMAGES)
+    cos = {hit["image_id"]: hit["score"] for hit in hits}
+    groups = _listed_groups(db, [*cos, *phrase_ranked])
+    candidates = _first_groups(cos, groups, CANDIDATE_GROUPS)
+    if not candidates:
+        return {} if mode is SearchMode.SEMANTIC else _text_scores(db, query)
+    top = cos[candidates[0]]
+    floor = cos[_first_groups(candidates, groups, FLOOR_GROUPS)[-1]]
+    cos = {image_id: cos[image_id] for image_id in candidates}
+
+    phrase = _first_groups(phrase_ranked, groups, PHRASE_GROUPS)
+    missing = [image_id for image_id in phrase if image_id not in cos]
+    for image_id, vector in get_lancedb_service().get_embedding_arrays(missing).items():
+        cos[image_id] = float(vector @ embedding)
+
+    spread = max(top - floor, 1e-6)
+    sem = {image_id: (c - floor) / spread for image_id, c in cos.items()}
+    bonus = _word_bonus(db, words, sem, groups)
+    phrase_ids = set(phrase)
+    return {
+        image_id: s + PHRASE_BONUS * (image_id in phrase_ids) + bonus.get(image_id, 0.0)
+        for image_id, s in sem.items()
+    }
+
+
+def _ranked_groups(rows: Iterable, scores: Mapping[int, float]) -> list[list]:
+    """``rows`` (with ``id`` and ``group_id``) by group, best first: a group ranks by its
+    best image, and lists its images best first."""
+    members: dict[GroupKey, list] = {}
+    for row in sorted(rows, key=lambda row: (scores[row.id], row.id), reverse=True):
+        members.setdefault(_group_key(row.id, row.group_id), []).append(row)
+    return list(members.values())
 
 
 # Loading
@@ -349,35 +418,40 @@ def search_images(
     limit: int,
     offset: int,
 ) -> ImageSearchResponse:
-    """Images matching a query, with their fused relevance scores."""
-    scores = rank_candidates(
-        db, query, mode, CandidatePools(text=limit * 10, alias=limit * 3, semantic=limit * 3)
-    )
+    """Images matching a query, with their relevance scores.
+
+    ``limit``, ``offset`` and ``total`` count groups: a page is the ranked images from the
+    first image of its first group up to the next page's first group, so it shows ``limit``
+    groups and any other images of earlier groups ranked among them. ``sort_by`` orders it.
+    """
+    scores = rank_candidates(db, query, mode, filters)
     if not scores:
         return ImageSearchResponse(total=0, limit=limit, offset=offset, images=[])
 
-    rows = list(
-        db.execute(
-            select(Image.id, Image.name, Image.created_at).where(
-                *image_conditions(db, filters), Image.id.in_(id_set(scores))
-            )
+    rows = db.execute(
+        select(Image.id, Image.group_id, Image.name, Image.created_at).where(
+            *image_conditions(db, filters), Image.id.in_(id_set(scores))
         )
     )
+    page = []
+    seen: set[GroupKey] = set()
+    for row in sorted(rows, key=lambda row: (scores[row.id], row.id), reverse=True):
+        seen.add(_group_key(row.id, row.group_id))
+        if offset < len(seen) <= offset + limit:
+            page.append(row)
     key = _hybrid_sort_key(sort_by)
     if key is None:
-        rows.sort(key=lambda row: (scores[row.id], row.id), reverse=True)
+        page.sort(key=lambda row: (scores[row.id], row.id), reverse=True)
     else:
-        rows.sort(key=key, reverse=sort_dir == "desc")
+        page.sort(key=key, reverse=sort_dir == "desc")
 
-    page_ids = [row.id for row in rows[offset : offset + limit]]
+    page_ids = [row.id for row in page]
     images = _in_order(_load_images(db, page_ids), page_ids)
     return ImageSearchResponse(
-        total=len(rows),
+        total=len(seen),
         limit=limit,
         offset=offset,
         images=images,
-        # Fused (not raw CLIP) scores drive the client's relevance slider, so
-        # text matches with a weak visual match still pass it.
         scores={image.id: scores[image.id] for image in images},
     )
 
@@ -469,32 +543,29 @@ def search_groups(
 ) -> GroupSearchResponse:
     """Groups containing images that match a query, best match first.
 
-    Matching images are collapsed by group. The hero is the group's best match;
-    the mosaic is its next best matches, topped up with the group's newest
-    other images. ``total_groups`` counts groups among the candidates, so on a
-    very large library it can be a lower bound.
+    Matching images are collapsed by group, ranked by the best. The hero is the
+    group's best match; the mosaic is its next best matches, topped up with the
+    group's newest other images. ``total_groups`` counts groups among the
+    candidates (CANDIDATE_GROUPS), so on a large library it is a lower bound.
     """
-    pool = max(limit * 20, GROUP_CANDIDATE_MIN)
-    scores = rank_candidates(db, query, mode, CandidatePools(pool, pool, pool))
+    scores = rank_candidates(db, query, mode, filters)
     if not scores:
         return GroupSearchResponse(total_groups=0, limit=limit, offset=offset, groups=[])
 
     rows = db.execute(
-        select(Image.id, Image.group_id)
-        .where(*image_conditions(db, filters), Image.id.in_(id_set(scores)))
-        .order_by(Image.id)
+        select(Image.id, Image.group_id).where(
+            *image_conditions(db, filters),
+            Image.group_id.is_not(None),
+            Image.id.in_(id_set(scores)),
+        )
     )
-    # Ungrouped images collapse under None: counted in total_groups, never returned.
-    matches: dict[int | None, list[tuple[int, float]]] = {}
-    for image_id, group_id in rows:
-        matches.setdefault(group_id, []).append((image_id, scores[image_id]))
-    for group_matches in matches.values():
-        group_matches.sort(key=lambda match: match[1], reverse=True)
-    ranked = sorted(matches, key=lambda g: matches[g][0][1], reverse=True)
-    page = [g for g in ranked[offset : offset + limit] if g is not None]
-
-    groups = {g.id: g for g in db.scalars(select(ImageGroup).where(ImageGroup.id.in_(page)))}
-    shown = {gid: [i for i, _ in matches[gid][: MOSAIC_SIZE + 1]] for gid in page if gid in groups}
+    ranked = _ranked_groups(rows, scores)
+    matches = {
+        members[0].group_id: [row.id for row in members]
+        for members in ranked[offset : offset + limit]
+    }
+    groups = {g.id: g for g in db.scalars(select(ImageGroup).where(ImageGroup.id.in_(matches)))}
+    shown = {gid: ids[: MOSAIC_SIZE + 1] for gid, ids in matches.items() if gid in groups}
     needs_fill = [gid for gid, ids in shown.items() if len(ids) <= MOSAIC_SIZE]
     fill = _first_images_per_group(
         db,
@@ -521,9 +592,9 @@ def search_groups(
                 mosaic_images=_in_order(images, mosaic_ids),
                 total_scenes=group.image_count,
                 matching_scenes=len(matches[gid]),
-                best_score=matches[gid][0][1],
+                best_score=scores[hero_id],
                 # Only matching images: Edit All marks the rest of the group out of scope.
-                all_image_ids=[i for i, _ in matches[gid]] if include_all_image_ids else None,
+                all_image_ids=matches[gid] if include_all_image_ids else None,
             )
         )
     return GroupSearchResponse(total_groups=len(ranked), limit=limit, offset=offset, groups=results)

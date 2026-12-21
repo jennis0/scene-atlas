@@ -1,10 +1,7 @@
 """FTS5 full-text search helpers."""
 
-import json
 import logging
 import re
-import threading
-import time
 
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -12,98 +9,6 @@ from sqlalchemy.orm import Session
 from backend.app.services.image_parser import build_search_text
 
 logger = logging.getLogger(__name__)
-
-# Module-level alias vocabulary cache (TTL-based, avoids per-request DB hit)
-
-_alias_vocab: dict[str, str] | None = None  # alias_or_canonical -> canonical
-_alias_reverse: dict[str, set[str]] | None = None  # canonical -> {aliases}
-_alias_vocab_loaded_at: float = 0.0
-_ALIAS_TTL = 300.0  # 5 minutes
-_alias_lock = threading.Lock()
-
-
-def _load_alias_vocab(db: Session) -> tuple[dict[str, str], dict[str, set[str]]]:
-    """Load tag alias vocabulary from the DB into forward and reverse maps."""
-    from ..models.database import TagCategory  # local import to avoid circularity
-
-    vocab: dict[str, str] = {}
-    reverse: dict[str, set[str]] = {}
-
-    categories = db.query(TagCategory).all()
-    for cat in categories:
-        if not cat.common_values:
-            continue
-        try:
-            values = (
-                json.loads(cat.common_values)
-                if isinstance(cat.common_values, str)
-                else cat.common_values
-            )
-        except (json.JSONDecodeError, TypeError):
-            logger.warning("Invalid common_values JSON for category '%s'", cat.name)
-            continue
-
-        from .image_parser import parse_tag_vocab_entries
-
-        for alias, canonical in parse_tag_vocab_entries(values).items():
-            vocab[alias] = canonical
-            reverse.setdefault(canonical, set()).add(alias)
-
-    return vocab, reverse
-
-
-def get_alias_vocab(db: Session) -> tuple[dict[str, str], dict[str, set[str]]]:
-    """Return cached alias vocab, refreshing if TTL expired."""
-    global _alias_vocab, _alias_reverse, _alias_vocab_loaded_at
-
-    with _alias_lock:
-        now = time.monotonic()
-        if _alias_vocab is not None and (now - _alias_vocab_loaded_at) < _ALIAS_TTL:
-            return _alias_vocab, _alias_reverse  # type: ignore[return-value]
-
-        _alias_vocab, _alias_reverse = _load_alias_vocab(db)
-        _alias_vocab_loaded_at = now
-        return _alias_vocab, _alias_reverse
-
-
-def get_alias_expansions(query: str, db: Session) -> list[str]:
-    """Return alias/canonical forms for query words that are not already in the query.
-
-    Used to run a separate lower-weight FTS pass that expands synonym forms.
-    Kept separate from the main query to avoid BM25 score dilution.
-
-    Words inside quoted phrases are excluded from alias expansion — the user
-    explicitly requested an exact phrase match for those terms.
-    """
-    vocab, reverse = get_alias_vocab(db)
-    sanitized = _sanitize_fts_query(query)
-    # Only expand loose (non-phrase) tokens.
-    tokens = _parse_fts_tokens(sanitized)
-    words = set()
-    for token in tokens:
-        if not token.startswith('"'):
-            words.add(token.lower())
-    extras: set[str] = set()
-
-    for word in words:
-        # word is an alias → add its canonical
-        canonical = vocab.get(word)
-        if canonical and canonical not in words:
-            extras.add(canonical)
-        # word is canonical → add its aliases
-        for alias in reverse.get(word, set()):
-            if alias not in words:
-                extras.add(alias)
-
-    return list(extras)
-
-
-def invalidate_alias_cache() -> None:
-    """Force reload of alias vocab on next use (call after tag category changes)."""
-    global _alias_vocab_loaded_at
-    with _alias_lock:
-        _alias_vocab_loaded_at = 0.0
-
 
 # FTS5 search
 
@@ -145,15 +50,6 @@ def _sanitize_fts_query(raw: str) -> str:
     return " ".join(parts)
 
 
-def _parse_fts_tokens(fts_query: str) -> list[str]:
-    """Split a sanitized FTS query into tokens (quoted phrases or single words).
-
-    >>> _parse_fts_tokens('"forest shrine" cave')
-    ['"forest shrine"', 'cave']
-    """
-    return re.findall(r'"[^"]*"|\S+', fts_query)
-
-
 def _run_fts(db: Session, match_query: str, limit: int) -> list[tuple[int, float]]:
     """Execute a raw FTS5 MATCH query with BM25 column weights.
 
@@ -178,57 +74,39 @@ def _run_fts(db: Session, match_query: str, limit: int) -> list[tuple[int, float
 
 
 def fts_search(db: Session, query: str, limit: int = 500) -> list[tuple[int, float]]:
-    """Search images via FTS5 BM25 ranking.
+    """Images matching every word and quoted phrase of ``query``, by BM25.
 
-    Returns list of (image_id, bm25_score) pairs sorted by relevance.
-    BM25 scores from FTS5 are negative (more negative = better match).
-    Porter stemmer is active, so 'forests' matches 'forest', 'mining' matches 'mine'.
-    Diacritics are normalised, so 'Cepeku' matches 'Čepeku'.
-
-    For multi-word queries, runs both:
-    - AND query (all terms/phrases must match) — high-quality matches
-    - OR query (any term/phrase matches) — partial matches appended after AND results
-
-    Quoted phrases (e.g. ``"forest shrine"``) require adjacent word matching.
-
-    Column weights: name × 10, search_text × 5, filename × 1, author × 0.5.
-    User input is sanitized before passing to MATCH so special characters never
-    cause silent empty results.
+    Returns (image_id, bm25_score) pairs, best first. BM25 scores from FTS5 are
+    negative (more negative = better match). Porter stemmer is active, so
+    'forests' matches 'forest', 'mining' matches 'mine'. Diacritics are
+    normalised, so 'Cepeku' matches 'Čepeku'. User input is sanitized before
+    passing to MATCH so special characters never cause silent empty results.
     """
     fts_query = _sanitize_fts_query(query.strip())
     if not fts_query:
         return []
-
-    tokens = _parse_fts_tokens(fts_query)
-
-    # Primary: AND query (implicit in FTS5 for space-separated terms/phrases)
-    and_results = _run_fts(db, fts_query, limit)
-
-    # Secondary: OR fallback for multi-token queries (surfaces partial matches)
-    if len(tokens) >= 2:
-        or_query = " OR ".join(tokens)
-        or_results = _run_fts(db, or_query, limit)
-        # Append OR-only results after AND results — RRF will rank AND results
-        # higher since they appear earlier in the returned list.
-        and_ids = {row[0] for row in and_results}
-        combined = and_results + [r for r in or_results if r[0] not in and_ids]
-        return combined[:limit]
-
-    return and_results
+    return _run_fts(db, fts_query, limit)
 
 
-def fts_search_terms(db: Session, terms: list[str], limit: int = 500) -> list[tuple[int, float]]:
-    """Search images via FTS5 for any of the given terms (OR semantics).
+def query_words(query: str) -> list[str]:
+    """The words of a query, lower-cased, in order (quotes and FTS5 syntax dropped)."""
+    return re.findall(r"\w+", _sanitize_fts_query(query).lower())
 
-    Unlike fts_search(), terms are joined with OR directly — bypassing
-    _sanitize_fts_query which strips OR operators.  Each term is individually
-    sanitized.  Intended for alias expansion where each term is a single token.
-    """
-    sanitized = [_sanitize_fts_query(t) for t in terms]
-    sanitized = [t for t in sanitized if t]
-    if not sanitized:
+
+def phrase_matches(db: Session, words: list[str], limit: int) -> list[int]:
+    """Images whose name or search_text contains ``words`` as one phrase, best BM25 first."""
+    if not words:
         return []
-    return _run_fts(db, " OR ".join(sanitized), limit)
+    match = '{name search_text} : "' + " ".join(words) + '"'
+    return [image_id for image_id, _ in _run_fts(db, match, limit)]
+
+
+def word_matches(db: Session, word: str) -> set[int]:
+    """Images with ``word`` in any indexed column (name, filename, author, search_text)."""
+    rows = db.execute(
+        text("SELECT rowid FROM image_fts WHERE image_fts MATCH :query"), {"query": f'"{word}"'}
+    )
+    return {int(row[0]) for row in rows}
 
 
 def fts_rebuild(db: Session) -> None:

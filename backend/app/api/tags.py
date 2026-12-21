@@ -31,8 +31,8 @@ _CASCADE_CHUNK = 500
 
 
 def _cascade_tag_change(db: Session, affected_image_ids: list[int]) -> None:
-    """Reload affected images and rebuild their FTS search text + invalidate alias cache."""
-    from ..services.fts_service import invalidate_alias_cache, search_text_for
+    """Reload affected images and rebuild their FTS search text."""
+    from ..services.fts_service import search_text_for
 
     if affected_image_ids:
         # Flush first: expire_all() discards unflushed changes, such as the
@@ -46,7 +46,6 @@ def _cascade_tag_change(db: Session, affected_image_ids: list[int]) -> None:
         for img in db.query(Image).options(selectinload(Image.tags)).filter(Image.id.in_(chunk)):
             img.search_text = search_text_for(img)
         db.flush()  # one batched UPDATE per chunk; the FTS trigger fires per row
-    invalidate_alias_cache()
 
 
 # ── Tag Categories ────────────────────────────────────────────────────────────
@@ -200,10 +199,6 @@ def upsert_tag_value(
     category.common_values = json.dumps(normalized)
     db.commit()
     db.refresh(category)
-
-    from ..services.fts_service import invalidate_alias_cache
-
-    invalidate_alias_cache()
     return category
 
 

@@ -86,26 +86,31 @@ _LIBRARY = [
 ]
 
 
-def _fake_semantic_scores(query: str, limit: int) -> list[dict]:
+def _fake_semantic_scores(salt: int) -> list[dict]:
     """Deterministic stand-in for CLIP + LanceDB: distinct scores, query-dependent."""
-    salt = sum(ord(c) for c in query)
     scored = [
         {"image_id": i, "score": 0.9 - 0.01 * ((i * 7 + salt) % 23) - i * 1e-4}
         for i in range(1, 40)
         if (i + salt) % 3 != 0
     ]
     scored.sort(key=lambda r: r["score"], reverse=True)
-    return scored[:limit]
+    return scored
 
 
 class _FakeClip:
     def encode_text(self, query):
-        return query
+        return [float(sum(ord(c) for c in query))]  # the fake's salt
 
 
 class _FakeLanceDB:
-    def search_similar(self, query_embedding=None, limit=10, score_threshold=None):
-        return _fake_semantic_scores(query_embedding, limit)
+    def search_similar(self, query_embedding, limit=10, score_threshold=None, image_ids=None):
+        hits = _fake_semantic_scores(int(query_embedding[0]))
+        if image_ids is not None:
+            hits = [h for h in hits if h["image_id"] in set(image_ids)]
+        return hits[:limit]
+
+    def get_embedding_arrays(self, image_ids):
+        return {}  # images without a fake score have no vector
 
 
 class _BrokenClip:
@@ -122,8 +127,6 @@ def _patch_semantic(monkeypatch, clip) -> None:
 
 @pytest.fixture
 def golden_library(test_client, tmp_db, monkeypatch):
-    from backend.app.services.fts_service import invalidate_alias_cache
-
     _, SessionLocal = tmp_db
     db = SessionLocal()
     start = datetime(2025, 1, 1)
@@ -161,7 +164,7 @@ def golden_library(test_client, tmp_db, monkeypatch):
                 db.add(
                     Color(image_id=img.id, color_hex=hex_val, percentage=40.0, color_order=order)
                 )
-    # An ungrouped image: search counts it towards total_groups but never shows it.
+    # An ungrouped image: a group of its own in image search; group search never shows it.
     db.add(
         Image(
             name="Loose Forest Sketch",
@@ -176,7 +179,6 @@ def golden_library(test_client, tmp_db, monkeypatch):
     db.commit()
     db.close()
 
-    invalidate_alias_cache()
     _patch_semantic(monkeypatch, _FakeClip())
     return test_client
 

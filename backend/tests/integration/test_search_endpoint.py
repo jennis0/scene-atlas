@@ -301,33 +301,15 @@ class TestSearchNoQuery:
 # ---------------------------------------------------------------------------
 
 
-class TestSearchScoresAreRRF:
-    """Verify returned scores are RRF merged scores, not raw CLIP cosine similarity."""
-
-    def test_text_search_scores_in_rrf_range(self, library):
-        """Text-only search scores must be RRF values (0.0-0.05), not raw CLIP (0.1-0.5+).
-
-        RRF with K=60: best possible single-signal score = 1.1/60 ≈ 0.0183.
-        Max 3-signal score = (1.0 + 1.1 + 0.5)/60 ≈ 0.0433.
-        Raw CLIP cosine scores would be 0.1-0.5+.
-        """
+class TestSearchScores:
+    def test_text_only_needs_every_word_and_scores_positive(self, library):
+        """Text-only search has no OR fallback; its scores are negated BM25 (higher is better)."""
         client, ids = library
-        resp = client.get("/api/v1/search/", params={"query": "forest", "text_only": "true"})
+        resp = client.get("/api/v1/search/", params={"query": "forest night", "text_only": "true"})
         assert resp.status_code == 200
         data = resp.json()
-        scores = data.get("scores", {})
-
-        # Must have scores for returned images
-        assert len(scores) > 0
-
-        for img_id_str, score in scores.items():
-            # RRF scores are small: max possible ≈ 0.0433 per signal combo
-            # Raw CLIP cosine scores would be >> 0.05
-            assert score <= 0.10, (
-                f"Score {score} for image {img_id_str} is too large for RRF "
-                "(expected < 0.10, raw CLIP scores are 0.1-0.5+)"
-            )
-            assert score >= 0.0, f"Score {score} should be non-negative"
+        assert [img["id"] for img in data["images"]] == [ids["a1"]]
+        assert data["scores"][str(ids["a1"])] > 0
 
     def test_scores_dict_keys_match_returned_images(self, library):
         """The scores dict should have an entry for every returned image."""
@@ -859,15 +841,6 @@ class TestGroupsEndpointSearch:
             # Scores should be non-increasing (or None, but in search mode all should have scores)
             for i in range(len(scores) - 1):
                 assert scores[i] >= scores[i + 1]
-
-    def test_groups_search_best_score_normalized_0_to_1(self, grouped_library):
-        """Scores should be in [0, 1] range."""
-        client, ids = grouped_library
-        resp = client.get("/api/v1/search/groups", params={"query": "forest"})
-        data = resp.json()
-        for group in data["groups"]:
-            if group["best_score"] is not None:
-                assert 0 <= group["best_score"] <= 1
 
     def test_groups_search_hero_is_best_match(self, grouped_library):
         """Hero image should be the one with the highest score in the group."""

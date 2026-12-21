@@ -137,6 +137,19 @@ class TestLanceDBServiceSearch:
         assert 1 in ids
         assert 2 not in ids
 
+    def test_search_restricted_to_image_ids(self, svc):
+        target = _rand_vec()
+        svc.add_image_embedding(1, target, {"filename": "a.jpg", "author": "a", "base_name": "g"})
+        for i in range(2, 11):
+            svc.add_image_embedding(
+                i, _rand_vec(), {"filename": f"{i}.jpg", "author": "a", "base_name": "g"}
+            )
+
+        results = svc.search_similar(target, limit=2, image_ids=[3, 5, 7])
+        assert len(results) == 2
+        assert {r["image_id"] for r in results} <= {3, 5, 7}
+        assert results[0]["score"] >= results[1]["score"]
+
     def test_search_empty_table(self, svc):
         results = svc.search_similar(_rand_vec(), limit=10)
         assert results == []

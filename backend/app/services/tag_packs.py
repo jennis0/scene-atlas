@@ -122,11 +122,6 @@ def import_tag_pack(session: Session, pack_name: str) -> dict[str, int]:
 
     session.commit()
 
-    # Invalidate alias cache so the parser picks up new vocabulary
-    from ..services.fts_service import invalidate_alias_cache
-
-    invalidate_alias_cache()
-
     logger.info(
         "Imported tag pack '%s': %d created, %d added, %d existing",
         pack_name,
@@ -175,10 +170,6 @@ def set_installed_packs(session: Session, pack_names: list[str]) -> None:
             )
 
     session.commit()
-
-    from ..services.fts_service import invalidate_alias_cache
-
-    invalidate_alias_cache()
     logger.info("Installed tag packs set to %s", sorted(pack_names))
 
 
