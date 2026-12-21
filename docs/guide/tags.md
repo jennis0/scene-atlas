@@ -1,6 +1,6 @@
 # Tags
 
-Tags describe what's in an image: its lighting, season, setting and so on. They make [filters](/guide/searching#filters) useful and widen searches through aliases.
+Tags describe what's in an image: its lighting, season, setting and so on. They make [filters](/guide/searching#filters) useful, and searches match their words.
 
 Scene Atlas starts you with a built-in set of categories and tags, but they're only a starting point. You can create, rename and delete any category, tag or alias.
 
@@ -14,7 +14,7 @@ Every tag belongs to a category with its own colour. Tag chips show only the val
 
 ## Aliases
 
-Aliases are other words for a tag. If *rainy* is an alias of *rain*, searching for "rainy" finds images tagged *rain*, and a file named `Rainy_Market.jpg` is tagged *rain* on import.
+Aliases are other words for a tag. If *rainy* is an alias of *rain*, a file named `Rainy_Market.jpg` is tagged *rain* on import.
 
 ## Managing Tags
 

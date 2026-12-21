@@ -40,7 +40,7 @@ Each tag entry has:
 | Field | Purpose |
 |-------|---------|
 | `value` | Canonical tag value stored in the DB |
-| `aliases` | Synonyms used for search alias expansion and auto-tagging |
+| `aliases` | Synonyms used for auto-tagging |
 | `packs` | Which pack(s) include this tag (a tag can belong to multiple packs) |
 
 Categories define the grouping axis (lighting, season, weather, environment, etc.) with display metadata (color, icon, order).
@@ -49,9 +49,9 @@ Categories define the grouping axis (lighting, season, weather, environment, etc
 
 Enforced by `backend/tests/unit/test_vocabulary.py`:
 
-- **One word, one tag.** The parser (`ImageParser._vocabulary`) and search alias expansion (`fts_service`) map each word to a single tag across *all* categories, so a value or alias may appear only once in the whole file. A word used twice would silently lose one of its tags.
+- **One word, one tag.** The parser (`ImageParser._vocabulary`) maps each word to a single tag across *all* categories, so a value or alias may appear only once in the whole file. A word used twice would silently lose one of its tags.
 - **Every tag matchable from a file name.** The parser splits names on `_`, `-`, CamelCase and letter/digit boundaries and drops words under 3 characters, so a value like `standing-stones`, `1920s` or `ww2` never matches by itself. Such tags need a one-word, lowercase, 3+ letter alias (`stonecircle`, `twenties`, `wwii`).
-- **No new hyphenated aliases.** They match neither file names (split on hyphens) nor searches (`_sanitize_fts_query` strips punctuation from the query). Older entries still have some.
+- **No new hyphenated aliases.** They don't match file names (split on hyphens). Older entries still have some.
 - **Lowercase** values and aliases.
 
 Choosing words:

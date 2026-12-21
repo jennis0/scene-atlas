@@ -42,7 +42,7 @@ backend/
 │   │   ├── clip_service.py       # ONNX embedding models (CLIP / SigLIP2)
 │   │   ├── color_search.py       # Colour proximity search (CIE76 delta E in SQL)
 │   │   ├── deletion_service.py   # Image deletion with ref-counted file cleanup
-│   │   ├── fts_service.py        # SQLite FTS5 helpers, alias expansion
+│   │   ├── fts_service.py        # SQLite FTS5 helpers, phrase and word matches
 │   │   ├── grid/                 # Grid detector v3: detect_grid entry point, features, ONNX models (ADR-019)
 │   │   ├── grid_detector.py      # Legacy grid detector (maps under 1000 px)
 │   │   ├── image_parser.py       # Filename/path metadata parser
@@ -309,7 +309,7 @@ Filename/path parser with DB-driven tag vocabulary. See [parser.md](parser.md).
 
 ### FTS service
 
-SQLite FTS5 over `image_fts` (Porter stemmer), BM25 ranking, query sanitisation and tag alias expansion.
+SQLite FTS5 over `image_fts` (Porter stemmer), BM25 ranking, query sanitisation, and the phrase and word matches behind hybrid search's keyword bonuses.
 
 ### Colour search
 
