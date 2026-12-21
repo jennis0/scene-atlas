@@ -125,18 +125,6 @@ class TestLanceDBServiceSearch:
         assert results[0]["image_id"] == 1
         assert results[0]["score"] > 0.99
 
-    def test_search_score_threshold_filters(self, svc):
-        target = _rand_vec()
-        svc.add_image_embedding(1, target, {"filename": "a.jpg", "author": "a", "base_name": "g"})
-        # Add a distant vector (negate = cosine similarity ~ -1, distance ~ 2)
-        opposite = [-x for x in target]
-        svc.add_image_embedding(2, opposite, {"filename": "b.jpg", "author": "a", "base_name": "g"})
-
-        results = svc.search_similar(target, limit=10, score_threshold=0.5)
-        ids = {r["image_id"] for r in results}
-        assert 1 in ids
-        assert 2 not in ids
-
     def test_search_restricted_to_image_ids(self, svc):
         target = _rand_vec()
         svc.add_image_embedding(1, target, {"filename": "a.jpg", "author": "a", "base_name": "g"})

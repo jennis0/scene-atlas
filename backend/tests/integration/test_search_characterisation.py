@@ -103,7 +103,7 @@ class _FakeClip:
 
 
 class _FakeLanceDB:
-    def search_similar(self, query_embedding, limit=10, score_threshold=None, image_ids=None):
+    def search_similar(self, query_embedding, limit=10, image_ids=None):
         hits = _fake_semantic_scores(int(query_embedding[0]))
         if image_ids is not None:
             hits = [h for h in hits if h["image_id"] in set(image_ids)]

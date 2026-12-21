@@ -73,7 +73,7 @@ def library(test_client, tmp_db, monkeypatch):
 
 
 def _count(client, query_counter, url, params=None) -> int:
-    client.get(url, params=params)  # warm process-wide caches
+    client.get(url, params=params)  # warm process-wide caches (compiled SQL)
     with query_counter as q:
         resp = client.get(url, params=params)
     assert resp.status_code == 200, resp.text

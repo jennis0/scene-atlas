@@ -50,6 +50,15 @@ def _sanitize_fts_query(raw: str) -> str:
     return " ".join(parts)
 
 
+def _parse_fts_tokens(fts_query: str) -> list[str]:
+    """Split a sanitized FTS query into tokens (quoted phrases or single words).
+
+    >>> _parse_fts_tokens('"forest shrine" cave')
+    ['"forest shrine"', 'cave']
+    """
+    return re.findall(r'"[^"]*"|\S+', fts_query)
+
+
 def _run_fts(db: Session, match_query: str, limit: int) -> list[tuple[int, float]]:
     """Execute a raw FTS5 MATCH query with BM25 column weights.
 
@@ -74,18 +83,42 @@ def _run_fts(db: Session, match_query: str, limit: int) -> list[tuple[int, float
 
 
 def fts_search(db: Session, query: str, limit: int = 500) -> list[tuple[int, float]]:
-    """Images matching every word and quoted phrase of ``query``, by BM25.
+    """Search images via FTS5 BM25 ranking.
 
-    Returns (image_id, bm25_score) pairs, best first. BM25 scores from FTS5 are
-    negative (more negative = better match). Porter stemmer is active, so
-    'forests' matches 'forest', 'mining' matches 'mine'. Diacritics are
-    normalised, so 'Cepeku' matches 'Čepeku'. User input is sanitized before
-    passing to MATCH so special characters never cause silent empty results.
+    Returns list of (image_id, bm25_score) pairs sorted by relevance.
+    BM25 scores from FTS5 are negative (more negative = better match).
+    Porter stemmer is active, so 'forests' matches 'forest', 'mining' matches 'mine'.
+    Diacritics are normalised, so 'Cepeku' matches 'Čepeku'.
+
+    For multi-word queries, runs both:
+    - AND query (all terms/phrases must match) — high-quality matches
+    - OR query (any term/phrase matches) — partial matches appended after AND results
+
+    Quoted phrases (e.g. ``"forest shrine"``) require adjacent word matching.
+
+    Column weights: name × 10, search_text × 5, filename × 1, author × 0.5.
+    User input is sanitized before passing to MATCH so special characters never
+    cause silent empty results.
     """
     fts_query = _sanitize_fts_query(query.strip())
     if not fts_query:
         return []
-    return _run_fts(db, fts_query, limit)
+
+    tokens = _parse_fts_tokens(fts_query)
+
+    # Primary: AND query (implicit in FTS5 for space-separated terms/phrases)
+    and_results = _run_fts(db, fts_query, limit)
+
+    # Secondary: OR fallback for multi-token queries (surfaces partial matches)
+    if len(tokens) >= 2:
+        or_query = " OR ".join(tokens)
+        or_results = _run_fts(db, or_query, limit)
+        # Append OR-only results after AND results.
+        and_ids = {row[0] for row in and_results}
+        combined = and_results + [r for r in or_results if r[0] not in and_ids]
+        return combined[:limit]
+
+    return and_results
 
 
 def query_words(query: str) -> list[str]:

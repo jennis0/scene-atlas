@@ -238,7 +238,7 @@ def run(path: Path) -> None:
         for name, case in _cases(n):
             with Session() as db:
                 start = time.perf_counter()
-                case(db)  # also fills process-wide caches (aliases)
+                case(db)  # also fills process-wide caches (compiled SQL)
                 first = time.perf_counter() - start
             times = []
             for _ in range(5):

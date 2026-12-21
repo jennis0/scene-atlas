@@ -10,6 +10,7 @@ from sqlalchemy import text
 
 from backend.app.models.database import Image
 from backend.app.services.fts_service import (
+    _parse_fts_tokens,
     _sanitize_fts_query,
     backfill_search_text,
     fts_search,
@@ -121,6 +122,30 @@ class TestSanitizeFtsQuery:
     def test_caret_removed(self):
         """Caret (FTS5 boost operator) is stripped."""
         assert _sanitize_fts_query("^forest") == "forest"
+
+
+# ---------------------------------------------------------------------------
+# TestParseFtsTokens
+# ---------------------------------------------------------------------------
+
+
+class TestParseFtsTokens:
+    """Pure unit tests for _parse_fts_tokens -- no DB required."""
+
+    def test_single_word(self):
+        assert _parse_fts_tokens("cave") == ["cave"]
+
+    def test_multiple_words(self):
+        assert _parse_fts_tokens("forest cave") == ["forest", "cave"]
+
+    def test_phrase_token(self):
+        assert _parse_fts_tokens('"forest shrine"') == ['"forest shrine"']
+
+    def test_mixed_phrase_and_words(self):
+        assert _parse_fts_tokens('"forest shrine" cave') == ['"forest shrine"', "cave"]
+
+    def test_empty_string(self):
+        assert _parse_fts_tokens("") == []
 
 
 # ---------------------------------------------------------------------------
@@ -237,6 +262,37 @@ class TestFtsSearch:
         results = fts_search(db_session, '"Forest Shrine"')
         image_ids = [row[0] for row in results]
         assert img.id not in image_ids
+
+
+class TestFtsSearchPartialMatches:
+    def test_all_words_first_then_any_word(self, db_session):
+        both = _make_image("Ruined Temple", key="t1.jpg")
+        one = _make_image("Temple Gate", key="t2.jpg")
+        db_session.add_all([one, both])
+        db_session.commit()
+        backfill_search_text(db_session)
+
+        assert [i for i, _ in fts_search(db_session, "ruined temple")] == [both.id, one.id]
+
+    def test_long_query_falls_back_to_any_word(self, db_session):
+        img = _make_image("Swamp Temple", key="t3.jpg")
+        db_session.add(img)
+        db_session.commit()
+        backfill_search_text(db_session)
+
+        results = fts_search(db_session, "ruined temple in a swamp at night")
+        assert [i for i, _ in results] == [img.id]
+
+    def test_apostrophe(self, db_session):
+        possessive = _make_image("Dragon's Lair", key="d1.jpg")
+        plain = _make_image("Dragon Lair", key="d2.jpg")
+        db_session.add_all([possessive, plain])
+        db_session.commit()
+        backfill_search_text(db_session)
+
+        ids = [i for i, _ in fts_search(db_session, "dragon's lair")]
+        assert ids[0] == possessive.id
+        assert plain.id in ids
 
 
 class TestPhraseAndWordMatches:

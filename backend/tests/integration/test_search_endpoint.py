@@ -302,14 +302,18 @@ class TestSearchNoQuery:
 
 
 class TestSearchScores:
-    def test_text_only_needs_every_word_and_scores_positive(self, library):
-        """Text-only search has no OR fallback; its scores are negated BM25 (higher is better)."""
+    def test_text_only_ranks_all_words_before_any_word(self, library):
+        """Text-only scores follow the keyword ranking: all words first, then any word."""
         client, ids = library
-        resp = client.get("/api/v1/search/", params={"query": "forest night", "text_only": "true"})
+        params = {"query": "forest night", "text_only": "true", "sort_by": "relevance"}
+        resp = client.get("/api/v1/search/", params=params)
         assert resp.status_code == 200
         data = resp.json()
-        assert [img["id"] for img in data["images"]] == [ids["a1"]]
-        assert data["scores"][str(ids["a1"])] > 0
+        returned = [img["id"] for img in data["images"]]
+        assert returned[0] == ids["a1"]  # the only image with both words
+        assert ids["a2"] in returned  # "forest" only
+        scores = [data["scores"][str(i)] for i in returned]
+        assert scores == sorted(scores, reverse=True) and scores[-1] > 0
 
     def test_scores_dict_keys_match_returned_images(self, library):
         """The scores dict should have an entry for every returned image."""

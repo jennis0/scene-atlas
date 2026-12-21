@@ -25,7 +25,7 @@ class _Vectors:
         self.cos: dict[int, float] = {}
         self.searched: list = []  # the image_ids of each search
 
-    def search_similar(self, query_embedding, limit=100, score_threshold=None, image_ids=None):
+    def search_similar(self, query_embedding, limit=100, image_ids=None):
         self.searched.append(image_ids)
         hits = [
             {"image_id": i, "score": c}
@@ -49,6 +49,7 @@ def library(db_session, monkeypatch):
     vectors = _Vectors()
     monkeypatch.setattr(search_service, "get_clip_service", _Clip)
     monkeypatch.setattr(search_service, "get_lancedb_service", lambda: vectors)
+    monkeypatch.setattr(search_service, "get_semantic_threshold", lambda model: 0.0)
     groups: dict[str, int] = {}
 
     def add(name: str, cos: float | None, group: str | None = None, **columns) -> int:
@@ -138,6 +139,42 @@ class TestKeywordBonuses:
     def test_semantic_only_has_no_bonuses(self, db_session, library):
         a, b = library("Forest Shrine", 0.5), library("b", 0.3)
         assert _rank(db_session, "forest shrine") == pytest.approx({a: 1.0, b: 0.0})
+
+
+class TestFiltersBeforeBonuses:
+    def test_word_bonus_goes_to_best_image_the_filters_keep(self, db_session, library, monkeypatch):
+        monkeypatch.setattr(search_service, "PREFILTER_MAX_IMAGES", 0)  # filter afterwards
+        library("Forest Day", 0.5, "G", image_type="scene")
+        night = library("Forest Night", 0.4, "G", image_type="battlemap")
+        cave = library("Cave", 0.3, image_type="battlemap")
+        scores = _rank(db_session, "forest", SearchMode.HYBRID, SearchFilters(("battlemap",)))
+        # sem is still normalised over everything searched: top 0.5, floor 0.3
+        assert scores == pytest.approx({night: 0.5 + PHRASE_BONUS + WORD_BONUS, cave: 0.0})
+
+    def test_phrase_matches_outside_the_filters_are_not_added(self, db_session, library):
+        cave = library("Cave", 0.5, image_type="battlemap")
+        library("Forest Shrine", 0.1, image_type="scene")
+        scores = _rank(
+            db_session, "forest shrine", SearchMode.HYBRID, SearchFilters(("battlemap",))
+        )
+        assert set(scores) == {cave}
+
+    def test_text_only_scores_follow_keyword_rank_among_filtered(self, db_session, library):
+        library("Ruined Temple", None, image_type="scene")
+        both = library("Ruined Temple Gate", None, image_type="battlemap")
+        one = library("Temple", None, image_type="battlemap")
+        scores = _rank(db_session, "ruined temple", SearchMode.TEXT, SearchFilters(("battlemap",)))
+        assert set(scores) == {both, one}
+        assert scores[both] > scores[one] > 0
+
+
+class TestThreshold:
+    def test_floor_is_set_before_the_model_threshold(self, db_session, library, monkeypatch):
+        monkeypatch.setattr(search_service, "FLOOR_GROUPS", 3)
+        monkeypatch.setattr(search_service, "get_semantic_threshold", lambda model: 0.3)
+        a, b = library("a", 0.5), library("b", 0.4)
+        library("c", 0.2)  # below the threshold: not a result, but still the floor
+        assert _rank(db_session) == pytest.approx({a: 1.0, b: 2 / 3})
 
 
 class TestPrefilter:

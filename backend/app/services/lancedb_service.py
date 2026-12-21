@@ -294,7 +294,6 @@ class LanceDBService:
         self,
         query_embedding: list[float],
         limit: int = 100,
-        score_threshold: float | None = None,
         image_ids: Collection[int] | None = None,
     ) -> list[dict]:
         """``{image_id, score}`` of the most similar images, best first.
@@ -302,9 +301,6 @@ class LanceDBService:
         LanceDB returns cosine *distance* (0 = identical, 2 = opposite).
         We convert to cosine *similarity* (1 - distance) so that higher
         scores mean more similar results (consistent with search expectations).
-
-        When score_threshold is set, results below the threshold are discarded
-        after retrieval, so this may return fewer than ``limit`` results.
         ``image_ids`` restricts the search to those images (an exact prefiltered scan).
         """
         table = self._tbl
@@ -318,12 +314,7 @@ class LanceDBService:
         except Exception:
             logger.exception("Error searching similar images")
             return []
-        output = []
-        for row in rows:
-            score = 1.0 - row["_distance"]
-            if score_threshold is None or score >= score_threshold:
-                output.append({"image_id": row["image_id"], "score": score})
-        return output
+        return [{"image_id": row["image_id"], "score": 1.0 - row["_distance"]} for row in rows]
 
     def delete_image_embedding(self, image_id: int) -> bool:
         """Delete an image embedding from LanceDB."""
