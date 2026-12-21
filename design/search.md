@@ -12,7 +12,7 @@ Users control which search paths run via a prefix on the query string:
 |--------|------|-----------|----------|
 | _(none)_ | Hybrid | CLIP + keyword bonuses | Default — best for most queries |
 | `~` | Semantic-only | CLIP only | Visual similarity ("a dark cave with water") |
-| `=` | Text-only | FTS5 only (every word must match, BM25 order) | Exact keyword matching, faster |
+| `=` | Text-only | FTS5 only (all words first, then any word) | Exact keyword matching, faster |
 
 `useGallerySearch.ts` strips the prefix before sending `query`, `semantic_only`, and `text_only` params to the API.
 
@@ -38,7 +38,7 @@ Frontend (useGallerySearch.ts)
     │        tags, exclude_tags, colors, etc.)
     │
     ├── rank_candidates()
-    │   ├── [text_only] fts_search(query)  ← BM25 order, every word
+    │   ├── [text_only] fts_search(query)  ← all words, then any word
     │   ├── clip_service.encode_text(query)
     │   │   └── lancedb_service.search_similar(embedding)
     │   │       ← id-only; restricted to the filtered images when
@@ -95,9 +95,13 @@ BM25 scores are **negative** — more negative = better match.
 
 ### Text-Only Queries
 
-`fts_search()` matches images containing every term and phrase of the query
-(implicit AND in FTS5), best BM25 first. There is no OR fallback: partial
-matches are what hybrid search's word bonus is for.
+`fts_search()` (keyword-only search, and hybrid search's fallback when semantic
+search is unavailable) runs two passes for queries of 2+ tokens:
+1. **AND pass** — all terms/phrases must match (implicit in FTS5 space-separated syntax)
+2. **OR pass** — any term/phrase matches, appended after the AND results
+
+A text-only result scores `1 / (1 + rank)` in that order. Hybrid search's
+keyword bonuses don't use `fts_search`, and have no OR pass.
 
 Quoted phrases use FTS5's native phrase matching:
 - `"forest shrine"` — matches only when "forest" is immediately followed by "shrine"
@@ -201,36 +205,44 @@ user to see and group, not merged by pHash).
    match, 0 for the best image of the 300th group (or the last candidate, when
    there are fewer groups). The floor is shallower than the candidates on
    purpose; a floor at the 1,500th group made similarity count for too little.
-3. **Phrase bonus (+0.75).** The whole query (its words, in order) is a phrase
-   in the image's `name` or `search_text`. Phrase matches outside the
-   candidates are added, the best 200 groups by BM25, scored by their own
-   similarity on the same scale.
+3. **Phrase bonus (+0.75).** The 200 best BM25 matches for the whole query
+   (its words, in order) as a phrase in `name` or `search_text`, among the
+   images the filters keep, get the bonus; those outside the candidates are
+   added, scored by their own similarity on the same scale. A common one-word
+   query ("tavern") has hundreds of phrase matches, and only those 200 get it.
 4. **Word bonus (+0.2 × share).** The share of the query's words (stopwords
    aside) found anywhere in the image's text, author included. Only the best
    image of each group that has any gets it, so one map's variants can't crowd
    out other maps.
 
 The score is `sem` plus the bonuses. Semantic-only search uses `sem` alone;
-text-only search uses BM25. If semantic search fails or has no vectors, hybrid
-search falls back to text-only.
+text-only search uses its keyword rank (see [Text-Only Queries](#text-only-queries)).
+If semantic search fails or has no vectors, hybrid search falls back to
+text-only. The model's similarity threshold (0.15 for the CLIP `small` model,
+0 for the SigLIP models) drops candidates below it after the floor is set, so
+it can't move the floor.
 
 **Pages.** A group ranks by its best image, and pages count groups, so
 results always show `limit` distinct groups when there are that many. Image
 search returns the ranked images from the first image of the page's first
 group up to the first image of the next page's (other images of groups already
 shown, ranked in between, included); `limit`, `offset` and `total` count
-groups, and `sort_by` orders the page. Group search returns `limit` groups,
+groups. `sort_by` orders the page, so sorting a search by name or date sorts
+its best `limit` groups, not every match. Group search returns `limit` groups,
 each with all its matching images, and shows only real groups (an ungrouped
 image has no group to show).
 
-The gallery's image view asks for 500, so a page is now 500 maps: on a 43k
-library that is 1,800–3,700 images (~1.1 s, mostly loading them) where it
-used to be 500 images from 65–180 maps (~0.4 s).
+The gallery's image view asks for 150 groups with a query (and the 500 newest
+images without one): on a 43k library that is 330–1,070 images in ~0.4 s
+(0.4–1.6 MB of JSON), where the 500 best images took ~0.3 s (0.7 MB)
+before. 500 groups would be 1,650–3,500 images in ~0.8 s (2–5 MB).
 
 **Filters.** When the filters leave at most 5,000 images, the vector search
 runs over just those (a LanceDB prefilter, still exact), so a selective filter
-gets a full set of candidates. Broader filters are applied in SQL to the
-candidates.
+gets a full set of candidates. Otherwise candidates, top and floor come from
+the whole library, and the filters then narrow the candidates. Either way the
+filters apply before the bonuses: the phrase matches and the best image per
+group for the word bonus are chosen among the images the filters keep.
 
 **Measured** on a 43k-image library with 1,768 GM queries judged by an LLM:
 the previous Reciprocal Rank Fusion of filename BM25 (with an OR fallback and
