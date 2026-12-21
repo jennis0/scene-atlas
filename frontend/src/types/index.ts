@@ -103,7 +103,7 @@ export interface SearchResult {
   images: Image[]
   limit: number
   offset: number
-  scores?: Record<number, number> // image_id -> RRF relevance score
+  scores?: Record<number, number> // image_id -> relevance score (1 = best visual match)
 }
 
 export type ViewMode = 'individual' | 'grouped'

@@ -209,12 +209,13 @@ export function useGallerySearch(): UseGallerySearchReturn {
   const [sortKey, setSortKey] = useState(loadSortKey)
   const [sortBy, sortDir] = parseSortKey(sortKey)
 
-  // Relevance threshold -- slider value, applied client-side against RRF scores.
-  // v3 migration: scores switched from raw semantic (0.1–0.5 range) to RRF
-  // (0–0.05 range). Old stored values would blank the gallery.
+  // Relevance threshold -- slider value, applied client-side against the search scores.
+  // v4 migration: scores switched from RRF (0–0.05 range) to normalised similarity
+  // (1 = the best match). Old stored values would mean a near-zero threshold.
   const [minScore, setMinScoreState] = useState(() => {
-    const stored = localStorage.getItem('gallery-relevance-v3')
+    const stored = localStorage.getItem('gallery-relevance-v4')
     if (stored) return parseFloat(stored)
+    localStorage.removeItem('gallery-relevance-v3')
     localStorage.removeItem('gallery-relevance-v2')
     localStorage.removeItem('gallery-relevance')
     return 0
@@ -224,7 +225,7 @@ export function useGallerySearch(): UseGallerySearchReturn {
     setMinScoreState(value)
     clearTimeout(relevanceSaveRef.current)
     relevanceSaveRef.current = setTimeout(() => {
-      localStorage.setItem('gallery-relevance-v3', String(value))
+      localStorage.setItem('gallery-relevance-v4', String(value))
     }, 300)
   }, [])
 
@@ -289,7 +290,7 @@ export function useGallerySearch(): UseGallerySearchReturn {
   const displayImages = useMemo(() => {
     if (viewMode !== 'individual') return []
     const images = searchResults?.images ?? []
-    if (!searchResults?.scores || isTextOnly) return images
+    if (!searchResults?.scores || isTextOnly || minScore <= 0) return images
     return images.filter((img) => (searchResults.scores![img.id] ?? 0) >= minScore)
   }, [searchResults, minScore, isTextOnly, viewMode])
 

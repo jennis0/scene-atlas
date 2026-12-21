@@ -27,7 +27,7 @@ export function GallerySearchBar({
           type="text"
           aria-keyshortcuts="/"
           aria-label="Search the library"
-          placeholder={`Search ${search.imageType === 'all' ? 'scenes' : search.imageType === 'battlemap' ? 'maps' : 'scenes'}\u2026  "quotes" for exact phrase, ~ visual, = keyword`}
+          placeholder={`Search ${search.imageType === 'all' ? 'scenes' : search.imageType === 'battlemap' ? 'maps' : 'scenes'}\u2026  ~ visual, = keyword`}
           value={search.searchInput}
           onChange={(e) => search.setSearchInput(e.target.value)}
           maxLength={MAX_SEARCH_LENGTH}

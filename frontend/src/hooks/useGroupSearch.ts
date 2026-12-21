@@ -39,7 +39,8 @@ export const groupKey = (g: ImageGroup) =>
 
 /**
  * Paged group search for infinite scroll. Groups below `minScore` are dropped client-side;
- * groups with a null bestScore (no query, so nothing to score) are always kept.
+ * a `minScore` of 0 keeps every group (scores below the floor are negative), as does a
+ * null bestScore (no query, so nothing to score).
  */
 export function useGroupSearch(
   params: Omit<SearchParams, 'limit' | 'offset'>,
@@ -73,7 +74,7 @@ export function useGroupSearch(
           const key = groupKey(g)
           if (seen.has(key)) return false
           seen.add(key)
-          return g.bestScore === null || g.bestScore >= minScore
+          return minScore <= 0 || g.bestScore === null || g.bestScore >= minScore
         }) ?? []
     )
   }, [query.data?.pages, minScore])

@@ -5,17 +5,16 @@ export const GRID_GAP = 16
 export const GRID_PADDING = 16
 
 // Relevance / search scoring
-// Scores are RRF (Reciprocal Rank Fusion) combining text + semantic relevance.
-// Max possible ≈ 2.6/60 ≈ 0.043 (rank 0 in all three lists). Set ceiling at
-// 0.05 for headroom. In single-signal modes (semantic-only, text-only fallback)
-// the top result scores ~0.017, reaching ~35% on the slider.
+// A search's visual similarity is normalised per query: 1 = its best match, 0 = the
+// floor (the 300th best group). Keyword matches add up to 0.95 on top, and results
+// below the floor score less than 0, so 0 on the slider shows everything.
 export const RELEVANCE_MIN = 0
-export const RELEVANCE_MAX = 0.05
-export const RELEVANCE_STEP = 0.001
+export const RELEVANCE_MAX = 1
+export const RELEVANCE_STEP = 0.01
 
 /**
- * Convert a raw RRF min-score to a human-readable percentage.
- * The scale maps 0 (= 0%) to 0.05 (= 100%) linearly.
+ * Convert a min-score to a human-readable percentage.
+ * The scale maps 0 (= 0%) to 1 (= 100%) linearly.
  */
 export function relevanceToPercent(minScore: number): number {
   return Math.round(((minScore - RELEVANCE_MIN) / (RELEVANCE_MAX - RELEVANCE_MIN)) * 100)
