@@ -102,4 +102,23 @@ describe('useGroupSearch', () => {
       { id: 20, group_id: 2 },
     ])
   })
+
+  it('stops loading pages once the groups at or above the threshold are loaded', async () => {
+    // 51 of 120 groups are at or above 0.5: the second page holds the last of them
+    const best_scores = Array.from({ length: 120 }, (_, i) => 1 - i / 100)
+    mockGroups.mockImplementation(({ offset }: { offset: number }) =>
+      Promise.resolve({
+        total_groups: 120,
+        limit: 50,
+        offset,
+        groups: [group(offset + 1, best_scores[offset])],
+        best_scores,
+      }),
+    )
+    const { result } = renderGroupSearch(0.5)
+    await waitFor(() => expect(result.current.hasNextPage).toBe(true))
+    await act(() => result.current.fetchNextPage())
+    await waitFor(() => expect(result.current.hasNextPage).toBe(false))
+    expect(result.current.totalGroups).toBe(51)
+  })
 })

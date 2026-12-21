@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { searchApi } from '@/lib/api'
 import { QUERY_KEYS } from '@/lib/queryKeys'
+import { RELEVANCE_STEP } from '@/lib/constants'
 import { useGroupSearch } from '@/hooks/useGroupSearch'
 import type { Image, ImageGroup, SearchParams, SortBy, SortDir, ViewMode, FacetData } from '@/types'
 import type { ActiveFilter, ImageTypeFilter } from '@/components/import/fileFilter'
@@ -26,6 +27,21 @@ export function loadSortKey(): string {
   const stored = localStorage.getItem('gallery-sort')
   if (stored && SORT_OPTIONS.some((o) => `${o.value}:${o.dir}` === stored)) return stored
   return DEFAULT_SORT_KEY
+}
+
+/**
+ * The saved relevance threshold (0 included: "All"), else one step up: results at or above
+ * the floor, about 300 groups on a large library, so Edit all can open them. Only moving the
+ * slider saves one. v4: scores switched from RRF (0–0.05 range) to normalised similarity
+ * (1 = the best match), so older saved values are dropped.
+ */
+export function loadMinScore(): number {
+  const stored = localStorage.getItem('gallery-relevance-v4')
+  if (stored) return parseFloat(stored)
+  localStorage.removeItem('gallery-relevance-v3')
+  localStorage.removeItem('gallery-relevance-v2')
+  localStorage.removeItem('gallery-relevance')
+  return RELEVANCE_STEP
 }
 
 export function parseFiltersFromUrl(params: URLSearchParams): ActiveFilter[] {
@@ -212,16 +228,7 @@ export function useGallerySearch(): UseGallerySearchReturn {
   const [sortBy, sortDir] = parseSortKey(sortKey)
 
   // Relevance threshold -- slider value, applied client-side against the search scores.
-  // v4 migration: scores switched from RRF (0–0.05 range) to normalised similarity
-  // (1 = the best match). Old stored values would mean a near-zero threshold.
-  const [minScore, setMinScoreState] = useState(() => {
-    const stored = localStorage.getItem('gallery-relevance-v4')
-    if (stored) return parseFloat(stored)
-    localStorage.removeItem('gallery-relevance-v3')
-    localStorage.removeItem('gallery-relevance-v2')
-    localStorage.removeItem('gallery-relevance')
-    return 0
-  })
+  const [minScore, setMinScoreState] = useState(loadMinScore)
   const relevanceSaveRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const setMinScore = useCallback((value: number) => {
     setMinScoreState(value)

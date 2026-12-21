@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest'
 import {
   parseSortKey,
   loadSortKey,
+  loadMinScore,
   parseFiltersFromUrl,
   buildUrlParams,
   buildSearchParams,
@@ -9,6 +10,7 @@ import {
   SORT_OPTIONS,
 } from './useGallerySearch'
 import type { ActiveFilter } from '@/components/import/fileFilter'
+import { RELEVANCE_STEP } from '@/lib/constants'
 
 beforeEach(() => {
   localStorage.clear()
@@ -41,6 +43,21 @@ describe('loadSortKey', () => {
     // relevance:desc is valid in SORT_OPTIONS, so it should be returned
     localStorage.setItem('gallery-sort', 'relevance:desc')
     expect(loadSortKey()).toBe('relevance:desc')
+  })
+})
+
+describe('loadMinScore', () => {
+  it('starts one step up, at the floor, when nothing is saved', () => {
+    localStorage.setItem('gallery-relevance-v3', '0.02') // an RRF threshold
+    expect(loadMinScore()).toBe(RELEVANCE_STEP)
+    expect(localStorage.getItem('gallery-relevance-v3')).toBeNull()
+  })
+
+  it('keeps a saved threshold, including 0 (All)', () => {
+    localStorage.setItem('gallery-relevance-v4', '0')
+    expect(loadMinScore()).toBe(0)
+    localStorage.setItem('gallery-relevance-v4', '0.4')
+    expect(loadMinScore()).toBe(0.4)
   })
 })
 

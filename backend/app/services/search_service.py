@@ -236,11 +236,14 @@ def _prefilter_ids(db: Session, filters: SearchFilters) -> list[int] | None:
 
 
 def _text_scores(db: Session, query: str, filters: SearchFilters) -> dict[int, float]:
-    """Keyword relevance, ``1 / (1 + rank)`` in ``fts_search`` order, of the images the
-    filters keep: text-only search, and hybrid search when semantic search is unavailable."""
+    """Keyword relevance, ``1 + 1 / (1 + rank)`` in ``fts_search`` order, of the images the
+    filters keep: text-only search, and hybrid search when semantic search is unavailable.
+    Above 1, the relevance slider's top, since there is no similarity to threshold."""
     ranked = [image_id for image_id, _ in fts_search(db, query, limit=CANDIDATE_IMAGES)]
     kept = _groups_of(db, ranked, filters)
-    return {image_id: 1 / (1 + rank) for rank, image_id in enumerate(ranked) if image_id in kept}
+    return {
+        image_id: 1 + 1 / (1 + rank) for rank, image_id in enumerate(ranked) if image_id in kept
+    }
 
 
 def _word_bonus(

@@ -62,9 +62,10 @@ export function useGroupSearch(
     queryFn: ({ pageParam = 0 }) =>
       searchApi.groups({ ...params, limit: PAGE_SIZE, offset: pageParam as number }),
     initialPageParam: 0,
+    // Stop once every group at or above `minScore` is loaded: the rest would be hidden.
     getNextPageParam: (lastPage) => {
       const fetched = (lastPage.offset ?? 0) + PAGE_SIZE
-      return fetched < lastPage.total_groups ? fetched : undefined
+      return fetched < groupsAtOrAbove(lastPage, minScore) ? fetched : undefined
     },
   })
 
@@ -85,13 +86,8 @@ export function useGroupSearch(
     )
   }, [query.data?.pages, minScore])
 
-  // The groups at or above `minScore`, loaded or not: the best scores of every group come
-  // with each page, best first, so they are the first `totalGroups` groups.
   const firstPage = query.data?.pages[0]
-  const totalGroups =
-    minScore > 0 && firstPage?.best_scores
-      ? firstPage.best_scores.filter((score) => score >= minScore).length
-      : (firstPage?.total_groups ?? 0)
+  const totalGroups = firstPage ? groupsAtOrAbove(firstPage, minScore) : 0
 
   // Removing (not refetching) drops the loaded pages, so the next fetch restarts at offset 0.
   const reset = useCallback(() => {
@@ -104,6 +100,16 @@ export function useGroupSearch(
     totalGroups,
     reset,
   }
+}
+
+/**
+ * The groups at or above `minScore`, loaded or not: every page carries the best score of every
+ * group, best first, so they are the first this-many groups. At 0 every group counts.
+ */
+function groupsAtOrAbove(page: GroupSearchResponse, minScore: number): number {
+  return minScore > 0 && page.best_scores
+    ? page.best_scores.filter((score) => score >= minScore).length
+    : page.total_groups
 }
 
 /**

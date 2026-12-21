@@ -197,6 +197,14 @@ class TestFiltersBeforeBonuses:
         )
         assert scores[shrine_map] == pytest.approx(0.0 + PHRASE_BONUS + WORD_BONUS)
 
+    def test_keyword_scores_stay_above_the_relevance_slider(self, db_session, library):
+        """Keyword ranks have no similarity to threshold, so even rank 150 scores above 1."""
+        for n in range(150):
+            library(f"Cave {n}", None)
+        scores = _rank(db_session, "cave", SearchMode.TEXT)
+        assert len(scores) == 150
+        assert min(scores.values()) > 1
+
 
 class TestThreshold:
     def test_floor_is_set_before_the_model_threshold(self, db_session, library, monkeypatch):
