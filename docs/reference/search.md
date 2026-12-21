@@ -20,7 +20,7 @@ When filters leave at most 5,000 images, the visual search looks at only those i
 
 Sorting a search by name or date reorders its best matches (the maps on the page); it doesn't sort every image that matched.
 
-The **Relevance** slider filters on these scores in the browser, from 0 (everything) to 1 (the best visual match); it doesn't re-run the search.
+The **Relevance** slider filters on these scores in the browser, from 0 (everything) to 1 (the best visual match); it doesn't re-run the search. It starts at 0.01, the floor, which keeps about the 300 best maps plus any whose name matches. If the visual search can't run (the model isn't loaded, or images aren't embedded yet), results are ranked by keywords alone and the slider doesn't hide any of them.
 
 ## Colour Matching
 

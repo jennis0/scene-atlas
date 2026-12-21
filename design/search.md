@@ -100,7 +100,9 @@ search is unavailable) runs two passes for queries of 2+ tokens:
 1. **AND pass** — all terms/phrases must match (implicit in FTS5 space-separated syntax)
 2. **OR pass** — any term/phrase matches, appended after the AND results
 
-A text-only result scores `1 / (1 + rank)` in that order. Hybrid search's
+A text-only result scores `1 + 1 / (1 + rank)` in that order: above the
+relevance slider's range, so a hybrid search that falls back to keywords
+never has results hidden by it. Hybrid search's
 keyword bonuses don't use `fts_search`, and have no OR pass.
 
 Quoted phrases use FTS5's native phrase matching:
@@ -258,7 +260,9 @@ the word bonus made no measurable difference, so neither is used.
 **Client-side scores.** The API returns these scores in `scores` (image
 search) and `best_score` (group search). The relevance slider runs from 0 to 1
 (1 = the query's best visual match); at 0 it shows everything, including
-results below the floor, which score less than 0. Group search also returns
+results below the floor, which score less than 0. It starts at 0.01
+(one `RELEVANCE_STEP` up: the floor) unless the user saved another
+value, so Edit all fits under its 500-group cap by default. Group search also returns
 `best_scores`, every matching group's best score in rank order, so the client
 can count the groups at or above the slider without loading them (Edit all,
 design/frontend.md).

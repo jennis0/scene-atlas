@@ -17,7 +17,7 @@ Words match their variants: "forests" finds "forest". Images whose name or tags 
 
 ## Results
 
-With a search, results are sorted by **Relevance**. The **Relevance** slider in the results bar hides weaker matches; drag it right if a search returns too many loosely related images. It isn't shown for `=` searches.
+With a search, results are sorted by **Relevance**. The **Relevance** slider in the results bar hides weaker matches; drag it right if a search returns too many loosely related images. It starts one step up, hiding the weakest matches; drag it to the left end (**All**) to see everything. It isn't shown for `=` searches.
 
 The address of the page holds the search and filters, so you can bookmark a search or share its link with someone using the same server.
 
